@@ -302,6 +302,9 @@ body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 210px); }
 .pc-new-btn { white-space: nowrap; }
 .pc-meta-col { flex-direction: column; align-items: center; gap: 0; text-align: center; }
 .pc-close-btn { width: 100%; min-height: 46px; margin-top: 2px; }
+.pc-check-warn { display: grid; justify-items: center; gap: 6px; padding: 14px 14px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); border: 3px solid var(--warn); text-align: center; }
+.pc-check-warn svg { width: 34px; height: 34px; }
+.pc-check-warn p { margin: 0; font: 700 1.12rem/1.3 var(--font-body); text-wrap: balance; }
 </style>
 </head>
 <body>
@@ -1932,9 +1935,12 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
     <p id="pcNewWarn" class="reset-warn" hidden></p>
     <p id="pcNewOk" class="pc-new-ok" hidden></p>
+    <div class="pc-check-warn" role="note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="m3 7 9 6 9-6"/></svg>
+      <p>Avant de clôturer, vérifiez auprès du destinataire qu’il a bien reçu le mail avec les photos&nbsp;!</p>
+    </div>
     <div class="actions pc-new-actions">
-      <button type="button" class="btn-primary" id="pcNewYes">Clôturer et faire de nouvelles photos</button>
-      <button type="button" class="btn-ghost" id="pcNewMenu">Clôturer et revenir au menu principal</button>
+      <button type="button" class="btn-primary" id="pcNewMenu">Clôturer et revenir au menu principal</button>
       <button type="button" class="pc-link" id="pcNewNo">Annuler, rester sur ce chargement</button>
     </div>
   </div>
@@ -2598,12 +2604,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     $("pcNewWarn").textContent = unsent ? "Attention : " + n + " photo" + (n > 1 ? "s" : "") + " de ce chargement " + (n > 1 ? "n’ont" : "n’a") + " pas été envoyée" + (n > 1 ? "s" : "") + " et " + (n > 1 ? "seront effacées" : "sera effacée") + "." : "";
     $("pcNewOk").hidden = !(n > 0 && !unsent);
     $("pcNewOk").textContent = "Les photos de ce chargement ont été envoyées.";
-    $("pcNewYes").textContent = unsent ? "Oui, effacer et faire de nouvelles photos" : "Clôturer et faire de nouvelles photos";
     $("pcNewMenu").textContent = unsent ? "Effacer et revenir au menu principal" : "Clôturer et revenir au menu principal";
+    $("pcNewMenu").className = unsent ? "btn-danger-solid" : "btn-primary";
     const prev = document.activeElement;
     const close = () => { ov.hidden = true; document.removeEventListener("keydown", key, true); };
     const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); if (prev && prev.focus) prev.focus(); } };
-    $("pcNewYes").onclick = () => { close(); exit(); pickTab(true); const el = $("setupPC"); if (el.scrollIntoView) el.scrollIntoView({ block: "center" }); $("pcClient").focus(); };
     $("pcNewMenu").onclick = () => { close(); exit(); pickTab(false); };
     $("pcNewNo").onclick = () => { close(); if (prev && prev.focus) prev.focus(); };
     document.addEventListener("keydown", key, true);
