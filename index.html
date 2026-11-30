@@ -287,6 +287,12 @@ body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
 .pc-roll { width: 100%; margin-top: 14px; }
 .pc-roll:disabled { opacity: 1; color: var(--ok); border-color: var(--ok); }
 .pc-after a.btn { text-decoration: none; }
+.pc-conf-q { font-size: 1.6rem !important; }
+.pc-conf-recap { display: grid; gap: 4px; justify-items: center; text-align: center; padding: 14px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.pc-conf-lbl { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.pc-conf-lbl:not(:first-child) { margin-top: 8px; }
+.pc-conf-client { font: 700 clamp(1.25rem, 6.2vw, 1.9rem)/1.1 var(--font-display); text-transform: uppercase; letter-spacing: .01em; background: var(--yellow); color: var(--yellow-ink); padding: 4px 14px; border-radius: 8px; overflow-wrap: break-word; max-width: 100%; }
+.pc-conf-order { font: 600 1.35rem var(--font-mono); overflow-wrap: anywhere; }
 </style>
 </head>
 <body>
@@ -1891,6 +1897,22 @@ https://github.com/nodeca/pako/blob/main/LICENSE
 
 <div class="pc-bar" id="pcBar" hidden></div>
 <input id="pcCam" type="file" accept="image/*" capture="environment" hidden>
+<div id="pcConfOv" class="send-ov" role="alertdialog" aria-modal="true" aria-labelledby="h-pcconf" hidden>
+  <div class="send-card">
+    <div class="send-icon" aria-hidden="true">?</div>
+    <h2 id="h-pcconf" class="pc-conf-q">Est-ce bien le bon client et commande/delivery pour ce chargement&nbsp;?</h2>
+    <div class="pc-conf-recap">
+      <span class="pc-conf-lbl">Client</span>
+      <b id="pcConfClient" class="pc-conf-client"></b>
+      <span class="pc-conf-lbl">N° de commande / delivery</span>
+      <b id="pcConfOrder" class="pc-conf-order"></b>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn-ghost" id="pcConfNo">Non, corriger</button>
+      <button type="button" class="btn-primary" id="pcConfYes">Oui, c’est bon</button>
+    </div>
+  </div>
+</div>
 <script>/* jsPDF 2.5.1 (MIT) */
 /** @license
  *
@@ -2513,7 +2535,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   // Vérification avant de commencer : évite d’envoyer les photos sous le mauvais client
   function confirmClient(c, o) {
-    return confirm("Est-ce bien le bon client et commande/delivery pour ce chargement ?\n\nClient : " + c + "\nN° de commande / delivery : " + o);
+    return new Promise((resolve) => {
+      const ov = $("pcConfOv"), yes = $("pcConfYes"), no = $("pcConfNo");
+      $("pcConfClient").textContent = c; $("pcConfOrder").textContent = o;
+      const prev = document.activeElement;
+      const done = (v) => { ov.hidden = true; yes.onclick = no.onclick = null; document.removeEventListener("keydown", key, true); if (!v && prev && prev.focus) prev.focus(); resolve(v); };
+      const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } };
+      yes.onclick = () => done(true); no.onclick = () => done(false);
+      document.addEventListener("keydown", key, true);
+      ov.hidden = false; yes.focus();
+    });
   }
   function clientSelect(id, value) {
     const sel = h("select", { id, class: "pc-select" }, h("option", { value: "", text: "Choisir le client…" }),
@@ -2523,11 +2554,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function editBox() {
     const sel = clientSelect("pcEditClient", S.client);
     const inp = h("input", { id: "pcEditOrder", class: "pc-order", value: S.order, autocomplete: "off", autocapitalize: "characters", spellcheck: "false" });
-    const save = () => {
+    const save = async () => {
       const c = sel.value, o = inp.value.trim().toUpperCase();
       if (!c) { sel.focus(); toast("Choisissez le client."); return; }
       if (!o) { inp.focus(); toast("Indiquez le n° de commande ou de delivery."); return; }
-      if ((c !== S.client || o !== S.order) && !confirmClient(c, o)) { sel.focus(); return; }
+      if ((c !== S.client || o !== S.order) && !(await confirmClient(c, o))) { sel.focus(); return; }
       setRef(c, o); S.editing = false; changed(); saveSession(true);
     };
     return h("div", { class: "panel pc-edit" },
@@ -2596,11 +2627,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   tile.addEventListener("click", () => { pickTab(true); $("pcClient").focus(); });
   document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => pickTab(false)));
-  function start() {
+  async function start() {
     const c = $("pcClient").value, o = $("pcOrderIn").value.trim().toUpperCase();
     if (!c) { $("pcClient").focus(); toast("Choisissez le client."); return; }
     if (!o) { $("pcOrderIn").focus(); toast("Indiquez le n° de commande ou de delivery."); return; }
-    if (!confirmClient(c, o)) { $("pcClient").focus(); return; }
+    if (!(await confirmClient(c, o))) { $("pcClient").focus(); return; }
     setRef(c, o);
     saveSession(true);
     document.body.classList.add("pc-on");
