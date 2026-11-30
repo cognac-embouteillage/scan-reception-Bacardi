@@ -305,13 +305,17 @@ body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 210px); }
 .pc-check-warn { display: grid; justify-items: center; gap: 6px; padding: 14px 14px 16px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); border: 3px solid var(--warn); text-align: center; }
 .pc-check-warn svg { width: 34px; height: 34px; }
 .pc-check-warn p { margin: 0; font: 700 1.12rem/1.3 var(--font-body); text-wrap: balance; }
+/* Onglet Photos de chargement choisi : titre dédié, on masque le tableau camion/départ, les réglages et la date */
+body.pc-picked .wrap > section:not(#setupPanel), body.pc-picked .wrap > details,
+body.pc-picked #appTitle, body.pc-picked #appSub, body.pc-picked #dateBox, body.pc-picked #ofBox { display: none !important; }
 </style>
 </head>
 <body>
 <div class="wrap">
   <header>
     <div>
-      <h1 id="pcTitle" hidden>Photos <span>chargement</span></h1>
+      <h1 id="pcTitle" hidden>Photos <span>de chargement</span></h1>
+      <p class="sub" id="pcSub" hidden>Choisissez le client et le n° de commande / delivery, puis photographiez chaque étape du chargement.</p>
       <h1 id="appTitle">Réception <span>Palettes GG</span></h1>
       <p class="sub" id="appSub"></p>
     </div>
@@ -2716,6 +2720,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.body.classList.toggle("pc-picked", on);
     tile.classList.toggle("on", on); tile.setAttribute("aria-checked", on ? "true" : "false");
     $("setupPC").hidden = !on;
+    $("pcTitle").hidden = !on && !document.body.classList.contains("pc-on");
+    $("pcSub").hidden = !on || document.body.classList.contains("pc-on");
   }
   tile.addEventListener("click", () => { pickTab(true); $("pcClient").focus(); });
   document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => pickTab(false)));
@@ -2726,7 +2732,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (!(await confirmClient(c, o))) { $("pcClient").focus(); return; }
     setRef(c, o);
     saveSession(true);
-    document.body.classList.add("pc-on");
+    document.body.classList.add("pc-on"); $("pcSub").hidden = true;
     $("pcTitle").hidden = false;  $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
   }
@@ -2736,7 +2742,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   // Reprise automatique d’un chargement non terminé (rechargement, appli fermée, téléphone redémarré…)
   restore().then((ok) => {
     if (!ok) return;
-    document.body.classList.add("pc-on");
+    document.body.classList.add("pc-on"); $("pcSub").hidden = true;
     $("pcTitle").hidden = false;  $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
     toast("Chargement " + S.client + " (" + S.order + ") repris : " + count() + " photo" + (count() > 1 ? "s" : "") + " retrouvée" + (count() > 1 ? "s" : "") + ".");
