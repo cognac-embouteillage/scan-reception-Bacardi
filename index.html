@@ -246,11 +246,19 @@ td.del .dmg-row { color: var(--bad); }
 body.pc-picked #setupGG, body.pc-picked #setupHEN { display: none !important; }
 body.pc-picked .mode.on { border-color: var(--line); background: var(--surface); color: var(--ink); }
 body.pc-picked .mode.on small { color: var(--muted); }
-#pcRefIn { text-transform: uppercase; }
+.pc-select, .pc-order { width: 100%; min-height: 50px; padding: 10px 12px; border: 2px solid var(--ink); border-radius: 8px; background: var(--surface); color: var(--ink); font: 600 1.1rem var(--font-body); }
+.pc-order { font-family: var(--font-mono); text-transform: uppercase; }
+.pc-select:focus, .pc-order:focus { outline: 3px solid var(--yellow); outline-offset: 1px; }
+#setupPC .lbl, .pc-edit .lbl { display: block; margin: 12px 0 6px; }
+#setupPC .lbl:first-child, .pc-edit .lbl:first-child { margin-top: 0; }
+.pc-ref-txt { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.pc-ref-txt span { font-weight: 600; overflow-wrap: anywhere; }
+.pc-edit { display: grid; gap: 4px; }
+.pc-edit .lbl { margin: 8px 0 4px; }
 body.pc-on .wrap > section, body.pc-on .wrap > details, body.pc-on #appTitle, body.pc-on #appSub, body.pc-on #dateBox, body.pc-on #ofBox { display: none !important; }
 body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
 .pc-ref { display: flex; align-items: center; gap: 10px; background: var(--yellow); color: var(--yellow-ink); border-radius: 10px; padding: 12px 14px; }
-.pc-ref b { flex: 1; min-width: 0; font: 700 clamp(1.5rem, 7vw, 2.2rem)/1.05 var(--font-display); letter-spacing: .03em; overflow-wrap: anywhere; }
+.pc-ref b { font: 700 clamp(1.5rem, 7vw, 2.2rem)/1.05 var(--font-display); letter-spacing: .03em; overflow-wrap: anywhere; }
 .pc-ref button { background: transparent; border-color: var(--yellow-ink); color: var(--yellow-ink); }
 .pc-steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .pc-step { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; display: grid; grid-template-columns: 30px 1fr auto; gap: 6px 12px; align-items: center; }
@@ -322,12 +330,12 @@ body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
       <p class="help">Indiquez le nombre de fiches palettes du bon de livraison. L'application bloquera les palettes en trop et signalera celles qui manquent.</p>
     </div>
     <div id="setupPC" hidden>
-      <label class="lbl" for="pcRefIn">Client ou type de produit</label>
-      <div class="scan-row">
-        <input id="pcRefIn" class="big-input" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. DUPONT ou COGNAC VSOP">
-        <button class="btn-primary" id="pcStartBtn" type="button">Commencer les photos</button>
-      </div>
-      <p class="help">En général le nom du client ou le type de produit. Il apparaîtra sur chaque photo et dans l’objet du mail.</p>
+      <label class="lbl" for="pcClient">Client</label>
+      <select id="pcClient" class="pc-select"></select>
+      <label class="lbl" for="pcOrderIn">N° de commande / delivery</label>
+      <input id="pcOrderIn" class="pc-order" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. 4501234567">
+      <button class="btn-primary" id="pcStartBtn" type="button" style="margin-top:14px">Commencer les photos</button>
+      <p class="help" style="margin-top:8px">Le client et le n° de commande / delivery apparaîtront sur chaque photo, dans le PDF et dans l’objet du mail.</p>
     </div>
     <div id="setupHEN" hidden>
       <label class="lbl" for="ofInput">N° de fiche / OF</label>
@@ -2304,7 +2312,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     save: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
     mail: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="m3 7 9 6 9-6"/></svg>'
   };
-  const S = { ref: "", note: "", photos: {}, busy: 0, pdf: null, pdfFor: -1, version: 0, help: false };
+  const S = { ref: "", client: "", order: "", editing: false, note: "", photos: {}, busy: 0, pdf: null, pdfFor: -1, version: 0, help: false };
   const $ = (id) => document.getElementById(id);
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -2320,9 +2328,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   const fmtDT = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
   const fmt = (t) => fmtDT.format(new Date(t));
   const count = () => Object.values(S.photos).reduce((n, a) => n + a.length, 0);
-  const safeName = () => S.ref.replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-|-$/g, "") || "chargement";
-  const subject = () => "Photos de chargement " + S.ref + " - " + new Date().toLocaleDateString("fr-FR");
-  const body = () => "Bonjour,\n\nVeuillez trouver ci-joint les photos du chargement " + S.ref + " (" + count() + " photos).\n\nRéserves ou autres : " + (S.note.trim() || "aucune") + "\n";
+  const CLIENTS = ["Camus", "Cognac Embouteillage", "DS-SMITH", "Ferrand", "Greygoose", "Hennessy", "Hine", "Martell"];
+  function setRef(client, order) { S.client = client; S.order = order; S.ref = client + " - " + order; }
+  const safeName = () => (S.client + "_" + S.order).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-|-$/g, "") || "chargement";
+  const subject = () => "Photos de chargement - " + S.client + " - Commande/Delivery " + S.order + " - " + new Date().toLocaleDateString("fr-FR");
+  const body = () => "Bonjour,\n\nVeuillez trouver ci-joint les photos du chargement (" + count() + " photos).\n\nClient : " + S.client + "\nN° de commande / delivery : " + S.order + "\nRéserves ou autres : " + (S.note.trim() || "aucune") + "\n";
   // ---- Sauvegarde sur l’appareil (IndexedDB) : les photos survivent à un rechargement ou une fermeture ----
   let dbP = null;
   function db() {
@@ -2349,7 +2359,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function sessionData() {
     const photos = {};
     Object.keys(S.photos).forEach((k) => { photos[k] = S.photos[k].filter((p) => !p.busy && p.id).map((p) => ({ id: p.id, at: p.at, w: p.w, h: p.h, roll: !!p.roll })); });
-    return { ref: S.ref, note: S.note, photos, sent: !!S.sent, saved: Date.now() };
+    return { ref: S.ref, client: S.client, order: S.order, note: S.note, photos, sent: !!S.sent, saved: Date.now() };
   }
   let saveT;
   function saveSession(now) {
@@ -2366,7 +2376,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       photos[k] = [];
       for (const p of ses.photos[k]) { try { const url = await kvGet("p:" + p.id); if (url) photos[k].push({ ...p, url, busy: false }); } catch (e) {} }
     }
-    S.ref = ses.ref; S.note = ses.note || ""; S.photos = photos; S.sent = !!ses.sent; S.version++;
+    if (ses.client) setRef(ses.client, ses.order || ""); else setRef(ses.ref, "");
+    S.note = ses.note || ""; S.photos = photos; S.sent = !!ses.sent; S.version++;
     return true;
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
@@ -2414,9 +2425,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const d = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
     const PW = 210, PH = 297, M = 12;
     d.setFont("helvetica", "bold"); d.setFontSize(22); d.text("Photos de chargement", M, 24);
-    d.setFontSize(16); d.text(S.ref, M, 36);
-    d.setFont("helvetica", "normal"); d.setFontSize(11); d.text("Envoyé le " + fmt(Date.now()), M, 44);
-    let y = 58;
+    d.setFontSize(14); d.text("Client : " + S.client, M, 36);
+    d.text("N° de commande / delivery : " + S.order, M, 44);
+    d.setFont("helvetica", "normal"); d.setFontSize(11); d.text("Envoyé le " + fmt(Date.now()), M, 53);
+    let y = 66;
     STEPS.filter((s) => !s.note).forEach((s) => { const n = (S.photos[s.k] || []).length; d.text((n ? "[x]" : "[  ]") + "  " + s.t + (n > 1 ? " (" + n + " photos)" : ""), M, y); y += 8; });
     y += 6; d.setFont("helvetica", "bold"); d.text("Réserves ou autres :", M, y); y += 7; d.setFont("helvetica", "normal");
     d.splitTextToSize(S.note.trim() || "Aucune", PW - 2 * M).forEach((line) => { if (y > PH - M) { d.addPage(); y = 20; } d.text(line, M, y); y += 6; });
@@ -2486,27 +2498,55 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return h("button", { type: "button", class: "btn-ghost pc-roll", disabled: !left, onclick: saveToRoll, html: (left ? ICON.save : ICON.check.replace("<svg", '<svg class="ic"')) + "<span>" + txt + "</span>" });
   }
 
-  function reset() { S.sent = false; S.ref = ""; S.note = ""; S.photos = {}; S.pdf = null; S.version++; S.help = false; render(); }
+  function reset() { S.sent = false; S.ref = ""; S.client = ""; S.order = ""; S.editing = false; S.note = ""; S.photos = {}; S.pdf = null; S.version++; S.help = false; render(); }
   // Sortir du chargement en cours et revenir au choix « Nouveau scan », onglet Photos de chargement sélectionné
   function exit(ask) {
     if (ask && count() && !S.help && !S.sent && !confirm("Les photos de ce chargement n’ont pas été envoyées. Les effacer ?")) return;
     reset(); clearSession(); document.body.classList.remove("pc-on");
     $("pcTitle").hidden = true; $("pcHead").hidden = true; $("pcSection").hidden = true;
-    $("pcRefIn").value = ""; window.scrollTo(0, 0);
+    $("pcClient").value = ""; $("pcOrderIn").value = ""; window.scrollTo(0, 0);
   }
 
   let pickStep = null;
   $("pcCam").addEventListener("change", (e) => { const f = [...e.target.files]; if (pickStep) f.forEach((x) => addPhoto(pickStep, x)); });
   function pick(k) { pickStep = k; const i = $("pcCam"); i.value = ""; i.click(); }
 
+  // Vérification avant de commencer : évite d’envoyer les photos sous le mauvais client
+  function confirmClient(c, o) {
+    return confirm("Est-ce bien le bon client et commande/delivery pour ce chargement ?\n\nClient : " + c + "\nN° de commande / delivery : " + o);
+  }
+  function clientSelect(id, value) {
+    const sel = h("select", { id, class: "pc-select" }, h("option", { value: "", text: "Choisir le client…" }),
+      ...CLIENTS.map((c) => h("option", { value: c, text: c })));
+    sel.value = value || ""; return sel;
+  }
+  function editBox() {
+    const sel = clientSelect("pcEditClient", S.client);
+    const inp = h("input", { id: "pcEditOrder", class: "pc-order", value: S.order, autocomplete: "off", autocapitalize: "characters", spellcheck: "false" });
+    const save = () => {
+      const c = sel.value, o = inp.value.trim().toUpperCase();
+      if (!c) { sel.focus(); toast("Choisissez le client."); return; }
+      if (!o) { inp.focus(); toast("Indiquez le n° de commande ou de delivery."); return; }
+      if ((c !== S.client || o !== S.order) && !confirmClient(c, o)) { sel.focus(); return; }
+      setRef(c, o); S.editing = false; changed(); saveSession(true);
+    };
+    return h("div", { class: "panel pc-edit" },
+      h("label", { class: "lbl", for: "pcEditClient", text: "Client" }), sel,
+      h("label", { class: "lbl", for: "pcEditOrder", text: "N° de commande / delivery" }), inp,
+      h("p", { class: "help", style: "margin:0", text: "Les photos déjà prises gardent l’ancien bandeau ; le PDF et le mail utiliseront les nouvelles informations." }),
+      h("div", { style: "display:flex;gap:8px" },
+        h("button", { type: "button", class: "btn-primary", text: "Enregistrer", onclick: save }),
+        h("button", { type: "button", class: "btn-ghost", text: "Annuler", onclick: () => { S.editing = false; render(); } })));
+  }
   function render() {
     const box = $("pcBody"), bar = $("pcBar");
     if (!S.ref) { bar.hidden = true; box.replaceChildren(); return; }
     const n = count();
     const missingSteps = missingReq(), missing = missingSteps.length;
     box.replaceChildren(...[
-      h("div", { class: "pc-ref" }, h("b", { text: S.ref }),
-        h("button", { type: "button", class: "btn-sm", text: "Modifier", onclick: () => { const v = prompt("Client ou type de produit", S.ref); if (v && v.trim()) { S.ref = v.trim().toUpperCase(); changed(); saveSession(true); } } })),
+      S.editing ? editBox() : h("div", { class: "pc-ref" },
+        h("div", { class: "pc-ref-txt" }, h("b", { text: S.client }), h("span", { text: "Commande / delivery : " + S.order })),
+        h("button", { type: "button", class: "btn-sm", text: "Modifier", onclick: () => { S.editing = true; render(); } })),
       h("ol", { class: "pc-steps", style: "margin-top:14px" }, ...STEPS.map((s, i) => {
         if (s.note) {
           const num = h("span", { class: "pc-num", "aria-hidden": "true", html: S.note.trim() ? ICON.check : String(i + 1) });
@@ -2548,24 +2588,27 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   // ---- Onglet dans « Nouveau scan » ----
   const tile = $("pcTile");
+  $("pcClient").replaceWith(clientSelect("pcClient", ""));
   function pickTab(on) {
     document.body.classList.toggle("pc-picked", on);
     tile.classList.toggle("on", on); tile.setAttribute("aria-checked", on ? "true" : "false");
     $("setupPC").hidden = !on;
   }
-  tile.addEventListener("click", () => { pickTab(true); $("pcRefIn").focus(); });
+  tile.addEventListener("click", () => { pickTab(true); $("pcClient").focus(); });
   document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => pickTab(false)));
   function start() {
-    const v = $("pcRefIn").value.trim().toUpperCase();
-    if (!v) { $("pcRefIn").focus(); return; }
-    S.ref = v;
+    const c = $("pcClient").value, o = $("pcOrderIn").value.trim().toUpperCase();
+    if (!c) { $("pcClient").focus(); toast("Choisissez le client."); return; }
+    if (!o) { $("pcOrderIn").focus(); toast("Indiquez le n° de commande ou de delivery."); return; }
+    if (!confirmClient(c, o)) { $("pcClient").focus(); return; }
+    setRef(c, o);
     saveSession(true);
     document.body.classList.add("pc-on");
     $("pcTitle").hidden = false; $("pcHead").hidden = false; $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
   }
   $("pcStartBtn").onclick = start;
-  $("pcRefIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });
+  $("pcOrderIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });
   $("pcBack").onclick = () => exit(true);
 
   // Reprise automatique d’un chargement non terminé (rechargement, appli fermée, téléphone redémarré…)
@@ -2574,7 +2617,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.body.classList.add("pc-on");
     $("pcTitle").hidden = false; $("pcHead").hidden = false; $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
-    toast("Chargement " + S.ref + " repris : " + count() + " photo" + (count() > 1 ? "s" : "") + " retrouvée" + (count() > 1 ? "s" : "") + ".");
+    toast("Chargement " + S.client + " (" + S.order + ") repris : " + count() + " photo" + (count() > 1 ? "s" : "") + " retrouvée" + (count() > 1 ? "s" : "") + ".");
   });
   // Avertissement avant de quitter la page avec des photos non envoyées
   window.addEventListener("beforeunload", (e) => {
