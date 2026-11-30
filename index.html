@@ -256,7 +256,7 @@ body.pc-picked .mode.on small { color: var(--muted); }
 .pc-edit { display: grid; gap: 4px; }
 .pc-edit .lbl { margin: 8px 0 4px; }
 body.pc-on .wrap > section, body.pc-on .wrap > details, body.pc-on #appTitle, body.pc-on #appSub, body.pc-on #dateBox, body.pc-on #ofBox { display: none !important; }
-body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
+body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 210px); }
 .pc-ref { display: flex; align-items: center; gap: 10px; background: var(--yellow); color: var(--yellow-ink); border-radius: 10px; padding: 12px 14px; }
 .pc-ref b { font: 700 clamp(1.5rem, 7vw, 2.2rem)/1.05 var(--font-display); letter-spacing: .03em; overflow-wrap: anywhere; }
 .pc-ref button { background: transparent; border-color: var(--yellow-ink); color: var(--yellow-ink); }
@@ -293,6 +293,15 @@ body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
 .pc-conf-lbl:not(:first-child) { margin-top: 8px; }
 .pc-conf-client { font: 700 clamp(1.25rem, 6.2vw, 1.9rem)/1.1 var(--font-display); text-transform: uppercase; letter-spacing: .01em; background: var(--yellow); color: var(--yellow-ink); padding: 4px 14px; border-radius: 8px; overflow-wrap: break-word; max-width: 100%; }
 .pc-conf-order { font: 600 1.35rem var(--font-mono); overflow-wrap: anywhere; }
+.pc-new-actions { flex-direction: column; display: flex; gap: 8px; }
+.pc-new-actions > * { flex: 0 0 auto !important; width: 100%; }
+.pc-new-actions .pc-link { min-height: 44px !important; font-size: .95rem !important; color: var(--muted); }
+.pc-new-ok { margin: 0; padding: 10px 12px; border-radius: 10px; background: var(--ok); color: #fff; font-weight: 700; text-align: center; }
+#pcNewOv.unsent .send-card { border: 4px solid var(--bad); }
+#pcNewOv.unsent .send-icon { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.pc-new-btn { white-space: nowrap; }
+.pc-meta-col { flex-direction: column; align-items: center; gap: 0; text-align: center; }
+.pc-close-btn { width: 100%; min-height: 46px; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -303,7 +312,6 @@ body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 140px); }
       <h1 id="appTitle">Réception <span>Palettes GG</span></h1>
       <p class="sub" id="appSub"></p>
     </div>
-    <div id="pcHead" hidden><button type="button" class="btn-sm btn-ghost" id="pcBack">Changer de type de scan</button></div>
     <div class="date-box" id="dateBox">
       <label class="lbl" for="dateInput" id="dateLbl">Date réception</label>
       <input type="date" id="dateInput">
@@ -1913,6 +1921,24 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </div>
 </div>
+<div id="pcNewOv" class="send-ov" role="alertdialog" aria-modal="true" aria-labelledby="h-pcnew" hidden>
+  <div class="send-card" id="pcNewCard">
+    <div class="send-icon" id="pcNewIcon" aria-hidden="true">+</div>
+    <h2 id="h-pcnew" class="pc-conf-q">Clôturer ce chargement&nbsp;?</h2>
+    <div class="pc-conf-recap">
+      <span class="pc-conf-lbl">Chargement en cours</span>
+      <b id="pcNewClient" class="pc-conf-client"></b>
+      <b id="pcNewOrder" class="pc-conf-order"></b>
+    </div>
+    <p id="pcNewWarn" class="reset-warn" hidden></p>
+    <p id="pcNewOk" class="pc-new-ok" hidden></p>
+    <div class="actions pc-new-actions">
+      <button type="button" class="btn-primary" id="pcNewYes">Clôturer et faire de nouvelles photos</button>
+      <button type="button" class="btn-ghost" id="pcNewMenu">Clôturer et revenir au menu principal</button>
+      <button type="button" class="pc-link" id="pcNewNo">Annuler, rester sur ce chargement</button>
+    </div>
+  </div>
+</div>
 <script>/* jsPDF 2.5.1 (MIT) */
 /** @license
  *
@@ -2561,10 +2587,31 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   function reset() { S.sent = false; S.ref = ""; S.client = ""; S.order = ""; S.editing = false; S.note = ""; S.photos = {}; S.pdf = null; S.version++; S.help = false; render(); }
   // Sortir du chargement en cours et revenir au choix « Nouveau scan », onglet Photos de chargement sélectionné
-  function exit(ask) {
-    if (ask && count() && !S.help && !S.sent && !confirm("Les photos de ce chargement n’ont pas été envoyées. Les effacer ?")) return;
+  // Fenêtre « Nouvelles photos de chargement ? » : nouvelles photos, menu principal ou annuler
+  function askNew() {
+    const ov = $("pcNewOv"), n = count(), unsent = n > 0 && !S.help && !S.sent;
+    $("pcNewClient").textContent = S.client || "—";
+    $("pcNewOrder").textContent = S.order || "";
+    ov.classList.toggle("unsent", unsent);
+    $("pcNewIcon").textContent = unsent ? "!" : "+";
+    $("pcNewWarn").hidden = !unsent;
+    $("pcNewWarn").textContent = unsent ? "Attention : " + n + " photo" + (n > 1 ? "s" : "") + " de ce chargement " + (n > 1 ? "n’ont" : "n’a") + " pas été envoyée" + (n > 1 ? "s" : "") + " et " + (n > 1 ? "seront effacées" : "sera effacée") + "." : "";
+    $("pcNewOk").hidden = !(n > 0 && !unsent);
+    $("pcNewOk").textContent = "Les photos de ce chargement ont été envoyées.";
+    $("pcNewYes").textContent = unsent ? "Oui, effacer et faire de nouvelles photos" : "Clôturer et faire de nouvelles photos";
+    $("pcNewMenu").textContent = unsent ? "Effacer et revenir au menu principal" : "Clôturer et revenir au menu principal";
+    const prev = document.activeElement;
+    const close = () => { ov.hidden = true; document.removeEventListener("keydown", key, true); };
+    const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); if (prev && prev.focus) prev.focus(); } };
+    $("pcNewYes").onclick = () => { close(); exit(); pickTab(true); const el = $("setupPC"); if (el.scrollIntoView) el.scrollIntoView({ block: "center" }); $("pcClient").focus(); };
+    $("pcNewMenu").onclick = () => { close(); exit(); pickTab(false); };
+    $("pcNewNo").onclick = () => { close(); if (prev && prev.focus) prev.focus(); };
+    document.addEventListener("keydown", key, true);
+    ov.hidden = false; $("pcNewNo").focus();
+  }
+  function exit() {
     reset(); clearSession(); document.body.classList.remove("pc-on");
-    $("pcTitle").hidden = true; $("pcHead").hidden = true; $("pcSection").hidden = true;
+    $("pcTitle").hidden = true;  $("pcSection").hidden = true;
     $("pcClient").value = ""; $("pcOrderIn").value = ""; window.scrollTo(0, 0);
   }
 
@@ -2645,16 +2692,16 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       S.help ? h("div", { class: "panel pc-after", style: "margin-top:14px" },
         h("p", { style: "margin:0", text: "Le PDF est enregistré sur l’appareil. Le bouton ci-dessous ouvre un mail déjà adressé à " + PC_MAIL_TO + " : il reste à y joindre le PDF." }),
         h("a", { class: "btn", target: "_blank", rel: "noopener", href: "mailto:" + PC_MAIL_TO + "?subject=" + encodeURIComponent(subject()) + "&body=" + encodeURIComponent(body()), html: ICON.mail + "<span>Ouvrir un nouveau mail</span>" }),
-        h("button", { type: "button", class: "pc-link", style: "justify-self:start", text: "Passer au chargement suivant", onclick: () => exit(false) })) : null
+        h("button", { type: "button", class: "pc-link", style: "justify-self:start", text: "Clôturer ce chargement", onclick: askNew })) : null
     ].filter(Boolean));
     bar.hidden = false;
     bar.replaceChildren(h("div", { class: "pc-bar-in" },
       h("button", { type: "button", class: "btn-primary", disabled: !n || S.busy > 0 || missing > 0, onclick: send,
         html: ICON.mail + "<span>" + (S.busy ? "Préparation…" : "Envoyer par mail (" + n + " photo" + (n > 1 ? "s" : "") + ")") + "</span>" }),
-      h("div", { class: "pc-meta", style: "justify-content:center" }, h("span", { text: "Destinataire : " + PC_MAIL_TO })),
-      h("div", { class: "pc-meta" },
+      h("div", { class: "pc-meta pc-meta-col" },
         h("span", { text: missing ? "Photo" + (missing > 1 ? "s" : "") + " manquante" + (missing > 1 ? "s" : "") + " : " + missingSteps.map((s) => s.short).join(", ") : "Toutes les photos obligatoires sont prises" }),
-        n ? h("button", { type: "button", class: "pc-link", text: "Recommencer", onclick: () => { exit(true); } }) : null)));
+        h("span", { text: "Destinataire : " + PC_MAIL_TO })),
+      h("button", { type: "button", class: "btn-danger pc-close-btn", text: "Clôturer ce chargement", onclick: askNew })));
   }
 
   // ---- Onglet dans « Nouveau scan » ----
@@ -2675,18 +2722,17 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     setRef(c, o);
     saveSession(true);
     document.body.classList.add("pc-on");
-    $("pcTitle").hidden = false; $("pcHead").hidden = false; $("pcSection").hidden = false;
+    $("pcTitle").hidden = false;  $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
   }
   $("pcStartBtn").onclick = start;
   $("pcOrderIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });
-  $("pcBack").onclick = () => exit(true);
 
   // Reprise automatique d’un chargement non terminé (rechargement, appli fermée, téléphone redémarré…)
   restore().then((ok) => {
     if (!ok) return;
     document.body.classList.add("pc-on");
-    $("pcTitle").hidden = false; $("pcHead").hidden = false; $("pcSection").hidden = false;
+    $("pcTitle").hidden = false;  $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
     toast("Chargement " + S.client + " (" + S.order + ") repris : " + count() + " photo" + (count() > 1 ? "s" : "") + " retrouvée" + (count() > 1 ? "s" : "") + ".");
   });
