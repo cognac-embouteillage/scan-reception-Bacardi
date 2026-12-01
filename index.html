@@ -2390,15 +2390,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function setRef(client, order) { S.client = client; S.order = order; S.ref = client + " - " + order; }
   const safeName = () => (S.client + "_" + S.order).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-|-$/g, "") || "chargement";
   const subject = () => "Photos de chargement - " + S.client + " - Commande/Delivery " + S.order + " - " + new Date().toLocaleDateString("fr-FR");
-  // Corps du mail (texte simple : seul format accepté par le partage et les liens mailto)
-  function body() {
-    const SEP = "━━━━━━━━━━━━━━━━━━━━";
+  // Corps du mail : texte simple, sans émojis ni caractères spéciaux, lisible dans toutes les messageries
+  // (crlf : retours à la ligne Windows pour les liens mailto, mieux compris par Outlook)
+  function body(crlf) {
     const now = new Date();
-    const n = count();
     const steps = STEPS.filter((s) => !s.note).map((s) => {
       const k = (S.photos[s.k] || []).filter((p) => !p.busy).length;
-      if (k) return "✅ " + s.t + (k > 1 ? " (" + k + " photos)" : "");
-      return "➖ " + s.t + (s.k === "plomb" ? " : aucun plomb photographié" : " : pas de photo");
+      if (k) return "- " + s.t + " : OK" + (k > 1 ? " (" + k + " photos)" : "");
+      return "- " + s.t + " : " + (s.k === "plomb" ? "aucun plomb photographié" : "pas de photo");
     });
     const note = S.note.trim();
     return [
@@ -2406,29 +2405,23 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       "",
       "Veuillez trouver ci-joint le rapport photo du chargement.",
       "",
-      SEP,
-      "📦 CHARGEMENT",
-      SEP,
-      "Client : " + S.client,
-      "Commande / delivery : " + S.order,
-      "Date : " + now.toLocaleDateString("fr-FR") + " à " + now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
-      "Photos : " + n,
+      "CHARGEMENT",
+      "- Client : " + S.client,
+      "- Commande / delivery : " + S.order,
+      "- Date : " + now.toLocaleDateString("fr-FR") + " à " + now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
+      "- Nombre de photos : " + count(),
       "",
-      SEP,
-      "📷 ÉTAPES",
-      SEP,
+      "ÉTAPES",
       ...steps,
       "",
-      SEP,
-      (note ? "⚠️ " : "📝 ") + "RÉSERVES",
-      SEP,
-      note || "Aucune réserve.",
+      "RÉSERVES",
+      note ? "ATTENTION : " + note : "Aucune réserve.",
       "",
-      "Toutes les photos sont dans le PDF joint (" + "chargement-" + safeName() + ".pdf).",
+      "Toutes les photos sont dans le PDF joint : chargement-" + safeName() + ".pdf",
       "",
       "Cordialement,",
       ""
-    ].join("\n");
+    ].join(crlf ? "\r\n" : "\n");
   }
   // ---- Sauvegarde sur l’appareil (IndexedDB) : les photos survivent à un rechargement ou une fermeture ----
   let dbP = null;
@@ -2700,7 +2693,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       rollBtn(),
       S.help ? h("div", { class: "panel pc-after", style: "margin-top:14px" },
         h("p", { style: "margin:0", text: "Le PDF est enregistré sur l’appareil. Le bouton ci-dessous ouvre un mail déjà adressé à " + PC_MAIL_TO + " : il reste à y joindre le PDF." }),
-        h("a", { class: "btn", target: "_blank", rel: "noopener", href: "mailto:" + PC_MAIL_TO + "?subject=" + encodeURIComponent(subject()) + "&body=" + encodeURIComponent(body()), html: ICON.mail + "<span>Ouvrir un nouveau mail</span>" }),
+        h("a", { class: "btn", target: "_blank", rel: "noopener", href: "mailto:" + PC_MAIL_TO + "?subject=" + encodeURIComponent(subject()) + "&body=" + encodeURIComponent(body(true)), html: ICON.mail + "<span>Ouvrir un nouveau mail</span>" }),
         h("button", { type: "button", class: "pc-link", style: "justify-self:start", text: "Clôturer ce chargement", onclick: askNew })) : null
     ].filter(Boolean));
     bar.hidden = false;
