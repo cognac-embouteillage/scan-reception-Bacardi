@@ -2386,7 +2386,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   const fmtDT = new Intl.DateTimeFormat("fr-FR", { dateStyle: "short", timeStyle: "short" });
   const fmt = (t) => fmtDT.format(new Date(t));
   const count = () => Object.values(S.photos).reduce((n, a) => n + a.length, 0);
-  const CLIENTS = ["Camus", "Cognac Embouteillage", "DS-SMITH", "Ferrand", "Greygoose", "Hennessy", "Hine", "Martell"];
+  const CLIENTS = ["Campari", "Camus", "Château de Cognac", "Cognac Embouteillage", "DS-SMITH", "Ferrand", "Greygoose", "Hennessy", "Hine", "L’Oréal", "Martell"];
   function setRef(client, order) { S.client = client; S.order = order; S.ref = client + " - " + order; }
   const safeName = () => (S.client + "_" + S.order).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-|-$/g, "") || "chargement";
   const subject = () => "Photos de chargement - " + S.client + " - Commande/Delivery " + S.order + " - " + new Date().toLocaleDateString("fr-FR");
