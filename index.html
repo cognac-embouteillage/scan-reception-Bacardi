@@ -333,6 +333,9 @@ body.pc-picked #setupPanel { display: block !important; }
 /* Un module choisi : les autres ne s’affichent plus (on change de module avec le bouton Menu) */
 #modeChoice { display: none !important; }
 body.pc-picked #h-setup { display: none !important; }
+.pc-mod-ov { z-index: 90; }
+.pc-mod-info { margin-top: 6px; font-weight: 700; color: var(--ok); }
+.pc-mod-info:empty { display: none; }
 </style>
 </head>
 <body>
@@ -1983,6 +1986,21 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     <button type="button" class="pc-link" id="wlClose" hidden>Fermer</button>
   </div>
 </div>
+<div id="pcModOv" class="send-ov pc-mod-ov" role="alertdialog" aria-modal="true" aria-labelledby="h-pcmod" hidden>
+  <div class="send-card">
+    <div class="send-icon" aria-hidden="true">?</div>
+    <h2 id="h-pcmod" class="pc-conf-q">Confirmez-vous ce choix&nbsp;?</h2>
+    <div class="pc-conf-recap">
+      <span class="pc-conf-lbl">Module choisi</span>
+      <b id="pcModName" class="pc-conf-client"></b>
+      <span id="pcModInfo" class="pc-mod-info"></span>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn-ghost" id="pcModNo">Non, changer</button>
+      <button type="button" class="btn-primary" id="pcModYes">Oui, continuer</button>
+    </div>
+  </div>
+</div>
 <script>/* jsPDF 2.5.1 (MIT) */
 /** @license
  *
@@ -2804,7 +2822,25 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     document.body.classList.remove("pc-on");
     pickTab(true); window.scrollTo(0, 0); $("pcClient").focus();
   }
-  function wlCard(key, title, desc, status, disabledMsg, onclick) {
+  // Confirmation du module choisi
+  function confirmModule(title, status) {
+    return new Promise((resolve) => {
+      const ov = $("pcModOv"), yes = $("pcModYes"), no = $("pcModNo");
+      $("pcModName").textContent = title;
+      $("pcModInfo").textContent = status ? status + " : vous reprendrez où vous en étiez." : "";
+      yes.textContent = status ? "Oui, reprendre" : "Oui, continuer";
+      const done = (v) => { ov.hidden = true; yes.onclick = no.onclick = null; document.removeEventListener("keydown", key, true); resolve(v); };
+      const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); done(false); } };
+      yes.onclick = () => done(true); no.onclick = () => done(false);
+      document.addEventListener("keydown", key, true);
+      ov.hidden = false; yes.focus();
+    });
+  }
+  function wlCard(key, title, desc, status, disabledMsg, action) {
+    const onclick = async (e) => {
+      const btn = e.currentTarget;
+      if (await confirmModule(title, status)) action(); else btn.focus();
+    };
     return h("button", { type: "button", class: "wl-card" + (status ? " busy" : ""), disabled: !!disabledMsg, onclick, "data-wl": key },
       h("b", { text: title }), h("small", { text: desc }),
       status ? h("span", { class: "wl-status", text: status }) : null,
