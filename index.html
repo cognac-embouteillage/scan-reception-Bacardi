@@ -308,6 +308,31 @@ body.pc-on { padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 210px); }
 /* Onglet Photos de chargement choisi : titre dédié, on masque le tableau camion/départ, les réglages et la date */
 body.pc-picked .wrap > section:not(#setupPanel), body.pc-picked .wrap > details,
 body.pc-picked #appTitle, body.pc-picked #appSub, body.pc-picked #dateBox, body.pc-picked #ofBox { display: none !important; }
+/* Fenêtre d’accueil */
+.wl-ov { z-index: 80; background: var(--bg); }
+.wl-box { width: min(100%, 520px); box-shadow: none; border: 2px solid var(--ink); }
+.wl-cards { display: grid; gap: 10px; }
+.wl-card { display: grid; grid-template-columns: 1fr; justify-content: stretch; justify-items: start; align-content: center; width: 100%; gap: 3px; text-align: left; padding: 16px; min-height: 84px; border: 2px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.wl-card b { font: 700 1.35rem var(--font-display); text-transform: uppercase; letter-spacing: .03em; }
+.wl-card b, .wl-card small { width: 100%; text-align: left; }
+.wl-card small { font-size: .85rem; color: var(--muted); font-weight: 400; }
+.wl-card:not(:disabled):hover, .wl-card:not(:disabled):focus-visible { border-color: var(--ink); background: var(--yellow); color: var(--yellow-ink); }
+.wl-card:not(:disabled):hover small, .wl-card:not(:disabled):focus-visible small { color: var(--yellow-ink); }
+.wl-card.busy { border-color: var(--ok); }
+.wl-status { margin-top: 4px; font-size: .85rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--ok); color: #fff; }
+.wl-card:disabled { opacity: .55; cursor: not-allowed; }
+.wl-off { margin-top: 4px; font-size: .82rem; font-weight: 600; color: var(--bad); }
+#wlClose { justify-self: center; min-height: 44px; }
+.menu-btn { align-self: center; display: inline-flex; align-items: center; gap: 8px; min-height: 50px; padding: 0 20px; border-radius: 10px;
+  background: var(--yellow); color: var(--yellow-ink); border: 2px solid var(--ink); font: 700 1.15rem var(--font-display); text-transform: uppercase; letter-spacing: .04em;
+  box-shadow: 0 3px 0 var(--ink); cursor: pointer; }
+.menu-btn .ic { width: 22px; height: 22px; }
+.menu-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 var(--ink); }
+/* Photos choisies alors qu’un scan est en cours : on affiche quand même le formulaire */
+body.pc-picked #setupPanel { display: block !important; }
+/* Un module choisi : les autres ne s’affichent plus (on change de module avec le bouton Menu) */
+#modeChoice { display: none !important; }
+body.pc-picked #h-setup { display: none !important; }
 </style>
 </head>
 <body>
@@ -319,6 +344,7 @@ body.pc-picked #appTitle, body.pc-picked #appSub, body.pc-picked #dateBox, body.
       <h1 id="appTitle">Réception <span>Palettes GG</span></h1>
       <p class="sub" id="appSub"></p>
     </div>
+    <button type="button" class="menu-btn" id="menuBtn" aria-label="Menu : changer de module"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg> Menu</button>
     <div class="date-box" id="dateBox">
       <label class="lbl" for="dateInput" id="dateLbl">Date réception</label>
       <input type="date" id="dateInput">
@@ -351,6 +377,7 @@ body.pc-picked #appTitle, body.pc-picked #appSub, body.pc-picked #dateBox, body.
       <p class="help">Indiquez le nombre de fiches palettes du bon de livraison. L'application bloquera les palettes en trop et signalera celles qui manquent.</p>
     </div>
     <div id="setupPC" hidden>
+      <h2 style="margin-bottom:12px">Nouveau chargement</h2>
       <label class="lbl" for="pcClient">Client</label>
       <select id="pcClient" class="pc-select"></select>
       <label class="lbl" for="pcOrderIn">N° de commande / delivery</label>
@@ -1949,6 +1976,13 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     </div>
   </div>
 </div>
+<div id="wlOv" class="send-ov wl-ov" role="dialog" aria-modal="true" aria-labelledby="h-wl" hidden>
+  <div class="send-card wl-box">
+    <h2 id="h-wl">Que souhaitez-vous faire&nbsp;?</h2>
+    <div id="wlCards" class="wl-cards"></div>
+    <button type="button" class="pc-link" id="wlClose" hidden>Fermer</button>
+  </div>
+</div>
 <script>/* jsPDF 2.5.1 (MIT) */
 /** @license
  *
@@ -2468,7 +2502,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     }
     if (ses.client) setRef(ses.client, ses.order || ""); else setRef(ses.ref, "");
     S.note = ses.note || ""; S.photos = photos; S.sent = !!ses.sent; S.version++;
-    return true;
+    return ses.saved || 1;
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
 
@@ -2716,7 +2750,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     $("pcTitle").hidden = !on && !document.body.classList.contains("pc-on");
     $("pcSub").hidden = !on || document.body.classList.contains("pc-on");
   }
-  tile.addEventListener("click", () => { pickTab(true); $("pcClient").focus(); });
+  tile.addEventListener("click", () => { if (S.ref) { showPC(); return; } pickTab(true); $("pcClient").focus(); });
   document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => pickTab(false)));
   async function start() {
     const c = $("pcClient").value, o = $("pcOrderIn").value.trim().toUpperCase();
@@ -2733,12 +2767,78 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   $("pcOrderIn").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start(); } });
 
   // Reprise automatique d’un chargement non terminé (rechargement, appli fermée, téléphone redémarré…)
-  restore().then((ok) => {
-    if (!ok) return;
+  // Afficher / masquer l’écran des photos sans rien effacer (le chargement reste en mémoire)
+  function showPC() {
+    pickTab(false);
     document.body.classList.add("pc-on"); $("pcSub").hidden = true;
-    $("pcTitle").hidden = false;  $("pcSection").hidden = false;
+    $("pcTitle").hidden = false; $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
-    toast("Chargement " + S.client + " (" + S.order + ") repris : " + count() + " photo" + (count() > 1 ? "s" : "") + " retrouvée" + (count() > 1 ? "s" : "") + ".");
+  }
+  function hidePC() {
+    document.body.classList.remove("pc-on");
+    $("pcTitle").hidden = true; $("pcSection").hidden = true; $("pcBar").hidden = true;
+    pickTab(false);
+  }
+
+  // ---- Fenêtre d’accueil « Que souhaitez-vous faire ? » ----
+  const app = () => (window.__scanTest && window.__scanTest.state) ? window.__scanTest.state() : null;
+  function scanInfo() {
+    const st = app(); if (!st) return { mode: "", busy: false, txt: "" };
+    const cur = st.cur || {};
+    const n = (st.pallets || []).length;
+    const busy = n > 0 || !!(cur.c1 || cur.c2 || cur.c3);
+    const txt = st.mode === "GG"
+      ? "En cours : " + n + (st.expected > 0 ? " / " + st.expected : "") + " palette" + (n > 1 || st.expected > 1 ? "s" : "")
+      : "En cours : " + n + " palette" + (n > 1 ? "s" : "") + (st.of ? " · OF " + st.of : "");
+    return { mode: st.mode, busy, txt };
+  }
+  function chooseScan(mode) {
+    closeWelcome(); hidePC();
+    const si = scanInfo();
+    if (!(si.busy && si.mode === mode)) { const b = document.querySelector('.mode[data-mode="' + mode + '"]'); if (b) b.click(); }
+    window.scrollTo(0, 0);
+  }
+  function choosePC() {
+    closeWelcome();
+    if (S.ref) { showPC(); return; }
+    document.body.classList.remove("pc-on");
+    pickTab(true); window.scrollTo(0, 0); $("pcClient").focus();
+  }
+  function wlCard(key, title, desc, status, disabledMsg, onclick) {
+    return h("button", { type: "button", class: "wl-card" + (status ? " busy" : ""), disabled: !!disabledMsg, onclick, "data-wl": key },
+      h("b", { text: title }), h("small", { text: desc }),
+      status ? h("span", { class: "wl-status", text: status }) : null,
+      disabledMsg ? h("span", { class: "wl-off", text: disabledMsg }) : null);
+  }
+  function openWelcome(fromMenu) {
+    const si = scanInfo();
+    const pcTxt = S.ref ? "En cours : " + S.client + " · " + S.order + " · " + count() + " photo" + (count() > 1 ? "s" : "") : "";
+    $("wlCards").replaceChildren(
+      wlCard("GG", "Réception GG/CDC", "Grey Goose ou Château de Cognac · 3 codes-barres",
+        si.busy && si.mode === "GG" ? si.txt : "", si.busy && si.mode === "HEN" ? "Un départ HENNESSY est en cours : terminez-le d’abord." : "", () => chooseScan("GG")),
+      wlCard("HEN", "Départ HENNESSY", "2 codes-barres · N° de fiche / OF",
+        si.busy && si.mode === "HEN" ? si.txt : "", si.busy && si.mode === "GG" ? "Une réception GG/CDC est en cours : terminez-la d’abord." : "", () => chooseScan("HEN")),
+      wlCard("PC", "Photos de chargement", "Camion ou conteneur · photos par étape · envoi par e-mail", pcTxt, "", choosePC)
+    );
+    $("wlClose").hidden = !fromMenu;
+    $("wlOv").hidden = false;
+    const first = $("wlCards").querySelector(".wl-card.busy:not(:disabled)") || $("wlCards").querySelector(".wl-card:not(:disabled)");
+    if (first) first.focus();
+  }
+  function closeWelcome() { $("wlOv").hidden = true; }
+  $("wlClose").onclick = closeWelcome;
+  $("menuBtn").onclick = () => openWelcome(true);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("wlOv").hidden && !$("wlClose").hidden) closeWelcome(); });
+
+  // Au démarrage : reprise directe des photos si l’appli vient d’être rechargée en plein chargement
+  // (iPhone qui recharge la page après l’appareil photo) ; sinon, fenêtre d’accueil.
+  restore().then((saved) => {
+    if (saved && Date.now() - saved < 15 * 60 * 1000) {
+      showPC();
+      toast("Chargement " + S.client + " (" + S.order + ") repris : " + count() + " photo" + (count() > 1 ? "s" : "") + " retrouvée" + (count() > 1 ? "s" : "") + ".");
+      return;
+    }
+    openWelcome(false);
   });
   // Avertissement avant de quitter la page avec des photos non envoyées
   window.addEventListener("beforeunload", (e) => {
