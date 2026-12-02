@@ -337,6 +337,10 @@ body.pc-picked #h-setup { display: none !important; }
 .pc-mod-info { margin-top: 6px; font-weight: 700; color: var(--ok); }
 .pc-mod-info:empty { display: none; }
 </style>
+<style>
+/* Pendant la prise de photos, l’encadré « Nouveau chargement » ne s’affiche jamais */
+body.pc-on #setupPanel { display: none !important; }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -2777,6 +2781,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     if (!(await confirmClient(c, o))) { $("pcClient").focus(); return; }
     setRef(c, o);
     saveSession(true);
+    pickTab(false);
     document.body.classList.add("pc-on"); $("pcSub").hidden = true;
     $("pcTitle").hidden = false;  $("pcSection").hidden = false;
     render(); window.scrollTo(0, 0);
