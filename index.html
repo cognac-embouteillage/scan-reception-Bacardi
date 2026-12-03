@@ -347,6 +347,34 @@ body.pc-on #setupPanel { display: none !important; }
 .pc-cont-warn p { margin: 0; font: 600 1rem/1.3 var(--font-body); }
 .pc-cont-warn strong { font-weight: 800; }
 </style>
+<style>
+/* Contrôle du véhicule */
+.pc-veh { display: grid; gap: 10px; margin-top: 14px; }
+.pc-veh h3 { margin: 0; font: 700 1.2rem/1.2 var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
+.pc-veh.bad { border: 3px solid var(--bad); }
+.pc-veh.bad h3 { color: var(--bad); }
+.pc-veh-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pc-veh-btns > button { min-height: 54px; }
+.pc-veh-ok { background: var(--ok); color: #fff; border: 2px solid var(--ok); border-radius: 10px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; }
+.pc-veh-line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; margin-top: 14px; padding: 10px 14px; border-radius: 10px; background: var(--ok-bg); color: var(--ok); border: 1px solid var(--ok); }
+.pc-veh-line b { flex: 1; min-width: 160px; }
+.pc-veh-line .pc-link { color: var(--ink); min-height: 0; }
+.pc-veh-tick { width: 26px; height: 26px; border-radius: 50%; background: var(--ok); color: #fff; display: grid; place-items: center; flex: none; }
+.pc-veh-tick svg { width: 15px; height: 15px; }
+.pc-veh-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-weight: 700; }
+.pc-veh .pc-thumbs { grid-column: auto; }
+.pc-veh textarea { width: 100%; min-height: 80px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; resize: vertical; }
+.pc-veh .lbl { margin: 4px 0 -4px; }
+.pc-veh-q { margin: 4px 0 0; font-weight: 700; }
+.pc-refus { display: grid; gap: 8px; padding: 12px 14px; border-radius: 10px; background: var(--bad-bg); color: var(--bad); border: 2px solid var(--bad); }
+.pc-refus b { font: 700 1.3rem var(--font-display); text-transform: uppercase; letter-spacing: .03em; }
+.pc-refus p { margin: 0; color: var(--ink); font-size: .92rem; }
+.pc-check { display: flex; align-items: center; gap: 10px; font-weight: 700; color: var(--ink); cursor: pointer; }
+.pc-check input { width: 24px; height: 24px; accent-color: var(--bad); flex: none; }
+.pc-veh .pc-link { justify-self: start; min-height: 0; }
+.pc-veh-undo { color: var(--muted) !important; font-size: .85rem !important; }
+@media (max-width: 420px) { .pc-veh-btns { grid-template-columns: 1fr; } }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -2429,6 +2457,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     { k: "portes", t: "Portes fermées avec immatriculation visible", req: true, short: "portes fermées" },
     { k: "autres", t: "Réserves ou autres",    req: false, note: true }
   ];
+  // Contrôle du véhicule avant chargement (bâche, plancher…) : photos du problème, puis refus ou réparation
+  const PB = { k: "pb", t: "Problème véhicule" }, REP = { k: "rep", t: "Véhicule après réparation" };
+  const ALL = [PB, REP, ...STEPS];
   const ICON = {
     cam: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3v13H4z"/><circle cx="12" cy="13" r="4"/></svg>',
     check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7"/></svg>',
@@ -2436,7 +2467,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     save: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
     mail: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="m3 7 9 6 9-6"/></svg>'
   };
-  const S = { ref: "", client: "", order: "", editing: false, note: "", photos: {}, busy: 0, pdf: null, pdfFor: -1, version: 0, help: false };
+  const S = { ref: "", client: "", order: "", editing: false, note: "", veh: "", pbNote: "", decision: "", repairOut: false, photos: {}, busy: 0, pdf: null, pdfFor: -1, version: 0, help: false };
   const $ = (id) => document.getElementById(id);
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -2454,32 +2485,67 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   const count = () => Object.values(S.photos).reduce((n, a) => n + a.length, 0);
   const CLIENTS = ["Campari", "Camus", "Château de Cognac", "Cognac Embouteillage", "DS-SMITH", "Ferrand", "Greygoose", "Hennessy", "Hine", "L’Oréal", "Martell"];
   function setRef(client, order) { S.client = client; S.order = order; S.ref = client + " - " + order; }
+  const isRefus = () => S.veh === "pb" && S.decision === "refus";
+  const has = (k) => (S.photos[k] || []).some((p) => !p.busy);
+  // Étapes dont les photos partent dans le PDF
+  function inSteps() {
+    if (isRefus()) return [PB];
+    const a = [];
+    if (S.veh === "pb") { a.push(PB); if (S.decision === "repare") a.push(REP); }
+    return a.concat(STEPS.filter((s) => !s.note));
+  }
+  const nIn = () => inSteps().reduce((t, s) => t + (S.photos[s.k] || []).filter((p) => !p.busy).length, 0);
+  const pdfName = () => (isRefus() ? "refus-chargement-" : "chargement-") + safeName() + ".pdf";
+  const dot = (t) => t + (/[.!?]$/.test(t) ? "" : ".");
   const safeName = () => (S.client + "_" + S.order).replace(/[^A-Za-z0-9_-]+/g, "-").replace(/^-|-$/g, "") || "chargement";
-  const subject = () => "Photos de chargement - " + S.client + " - Commande/Delivery " + S.order + " - " + new Date().toLocaleDateString("fr-FR");
+  const subject = () => (isRefus() ? "REFUS DE CHARGEMENT - " : "Photos de chargement - ") + S.client + " - Commande/Delivery " + S.order + " - " + new Date().toLocaleDateString("fr-FR");
   // Corps du mail : texte simple, sans émojis ni caractères spéciaux, lisible dans toutes les messageries
   // (crlf : retours à la ligne Windows pour les liens mailto, mieux compris par Outlook)
   function body(crlf) {
     // Outlook (surtout sur iPhone) supprime souvent les retours à la ligne du texte partagé.
     // Le message est donc écrit en phrases complètes : il reste lisible avec ou sans retours à la ligne.
     const now = new Date();
-    const n = count();
-    const short = { vide: "vide avant chargement", milieu: "milieu de chargement", fin: "fin de chargement", plomb: "plomb posé", portes: "portes fermées avec immatriculation" };
-    const done = [], none = [];
-    STEPS.filter((s) => !s.note).forEach((s) => ((S.photos[s.k] || []).some((p) => !p.busy) ? done : none).push(short[s.k] || s.t.toLowerCase()));
-    const note = S.note.trim().replace(/\s+/g, " ");
-    const lines = [
-      "Bonjour,",
-      "",
-      "Veuillez trouver ci-joint le rapport photo du chargement " + S.client + ", commande / delivery n° " + S.order + ", réalisé le " + now.toLocaleDateString("fr-FR") + " à " + now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " (" + n + " photo" + (n > 1 ? "s" : "") + ").",
-      "",
-      "Photos prises : " + done.join(", ") + "." + (none.length ? " Sans photo : " + none.join(", ") + "." : ""),
-      "",
-      note ? "RÉSERVES : " + note + (/[.!?]$/.test(note) ? "" : ".") : "Aucune réserve.",
-      "",
-      "Toutes les photos sont dans le PDF joint (chargement-" + safeName() + ".pdf).",
-      "",
-      "Cordialement."
-    ];
+    const date = now.toLocaleDateString("fr-FR"), heure = now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const n = nIn();
+    const pb = S.pbNote.trim().replace(/\s+/g, " ");
+    let lines;
+    if (isRefus()) {
+      lines = [
+        "Bonjour,",
+        "",
+        "Le chargement " + S.client + ", commande / delivery n° " + S.order + ", a été REFUSÉ le " + date + " à " + heure + " : le véhicule présenté n’est pas conforme.",
+        "",
+        "Problème constaté : " + dot(pb || "voir les photos"),
+        "",
+        S.repairOut ? "Le camion part se faire réparer et reviendra pour être chargé." : "Le chargement n’a pas été effectué.",
+        "",
+        "Les photos du problème (" + n + ") sont dans le PDF joint (" + pdfName() + ").",
+        "",
+        "Cordialement."
+      ];
+    } else {
+      const short = { vide: "vide avant chargement", milieu: "milieu de chargement", fin: "fin de chargement", plomb: "plomb posé", portes: "portes fermées avec immatriculation" };
+      const done = [], none = [];
+      STEPS.filter((s) => !s.note).forEach((s) => (has(s.k) ? done : none).push(short[s.k] || s.t.toLowerCase()));
+      const note = S.note.trim().replace(/\s+/g, " ");
+      lines = [
+        "Bonjour,",
+        "",
+        "Veuillez trouver ci-joint le rapport photo du chargement " + S.client + ", commande / delivery n° " + S.order + ", réalisé le " + date + " à " + heure + " (" + n + " photo" + (n > 1 ? "s" : "") + ").",
+        "",
+        S.veh === "pb"
+          ? "Avant le chargement, un problème a été constaté sur le véhicule : " + dot(pb || "voir les photos") + " Il a été réparé (sur place ou dans un garage) avant de charger : photos du problème et de la réparation dans le PDF."
+          : "Véhicule contrôlé conforme avant le chargement.",
+        "",
+        "Photos prises : " + done.join(", ") + "." + (none.length ? " Sans photo : " + none.join(", ") + "." : ""),
+        "",
+        note ? "RÉSERVES : " + dot(note) : "Aucune réserve.",
+        "",
+        "Toutes les photos sont dans le PDF joint (" + pdfName() + ").",
+        "",
+        "Cordialement."
+      ];
+    }
     return lines.join(crlf ? "\r\n" : "\n");
   }
   // ---- Sauvegarde sur l’appareil (IndexedDB) : les photos survivent à un rechargement ou une fermeture ----
@@ -2508,7 +2574,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   function sessionData() {
     const photos = {};
     Object.keys(S.photos).forEach((k) => { photos[k] = S.photos[k].filter((p) => !p.busy && p.id).map((p) => ({ id: p.id, at: p.at, w: p.w, h: p.h, roll: !!p.roll })); });
-    return { ref: S.ref, client: S.client, order: S.order, note: S.note, photos, sent: !!S.sent, saved: Date.now() };
+    return { ref: S.ref, client: S.client, order: S.order, note: S.note, veh: S.veh, pbNote: S.pbNote, decision: S.decision, repairOut: S.repairOut, photos, sent: !!S.sent, saved: Date.now() };
   }
   let saveT;
   function saveSession(now) {
@@ -2527,6 +2593,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     }
     if (ses.client) setRef(ses.client, ses.order || ""); else setRef(ses.ref, "");
     S.note = ses.note || ""; S.photos = photos; S.sent = !!ses.sent; S.version++;
+    S.veh = ses.veh || (Object.values(photos).some((a) => a.length) ? "ok" : "");
+    S.pbNote = ses.pbNote || ""; S.decision = ses.decision || ""; S.repairOut = !!ses.repairOut;
     return ses.saved || 1;
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
@@ -2554,7 +2622,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return { url: c.toDataURL("image/jpeg", .8), w: W, h: H };
   }
   async function addPhoto(step, file) {
-    const st = STEPS.find((s) => s.k === step), at = Date.now();
+    const st = ALL.find((s) => s.k === step), at = Date.now();
     const tmp = { busy: true, url: URL.createObjectURL(file) };
     (S.photos[step] = S.photos[step] || []).push(tmp); S.busy++; render();
     try {
@@ -2568,34 +2636,59 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   /* PDF : page de résumé + une photo par page */
   async function buildPdf() {
-    if (S.busy || !count()) return null;
+    if (S.busy || !nIn()) return null;
     if (S.pdf && S.pdfFor === S.version) return S.pdf;
-    const v = S.version;
+    const v = S.version, refus = isRefus();
     const d = new window.jspdf.jsPDF({ unit: "mm", format: "a4" });
     const PW = 210, PH = 297, M = 12;
-    d.setFont("helvetica", "bold"); d.setFontSize(22); d.text("Photos de chargement", M, 24);
+    const para = (txt, step) => d.splitTextToSize(txt, PW - 2 * M).forEach((line) => { if (y > PH - M) { d.addPage(); y = 20; } d.text(line, M, y); y += step || 6; });
+    if (refus) d.setTextColor(180, 35, 24);
+    d.setFont("helvetica", "bold"); d.setFontSize(22); d.text(refus ? "REFUS DE CHARGEMENT" : "Photos de chargement", M, 24);
+    d.setTextColor(0, 0, 0);
     d.setFontSize(14); d.text("Client : " + S.client, M, 36);
     d.text("N° de commande / delivery : " + S.order, M, 44);
     d.setFont("helvetica", "normal"); d.setFontSize(11); d.text("Envoyé le " + fmt(Date.now()), M, 53);
     let y = 66;
-    STEPS.filter((s) => !s.note).forEach((s) => { const n = (S.photos[s.k] || []).length; d.text((n ? "[x]" : "[  ]") + "  " + s.t + (n > 1 ? " (" + n + " photos)" : ""), M, y); y += 8; });
-    y += 6; d.setFont("helvetica", "bold"); d.text("Réserves ou autres :", M, y); y += 7; d.setFont("helvetica", "normal");
-    d.splitTextToSize(S.note.trim() || "Aucune", PW - 2 * M).forEach((line) => { if (y > PH - M) { d.addPage(); y = 20; } d.text(line, M, y); y += 6; });
-    STEPS.forEach((s) => (S.photos[s.k] || []).forEach((p) => {
+    d.setFont("helvetica", "bold"); d.text("Contrôle du véhicule :", M, y); y += 7; d.setFont("helvetica", "normal");
+    if (S.veh === "pb") {
+      para("Problème constaté : " + (S.pbNote.trim() || "voir les photos"));
+      d.setFont("helvetica", "bold");
+      para(refus ? "Décision : chargement refusé" + (S.repairOut ? " - le camion part se faire réparer et reviendra." : ".") : "Décision : réparé (sur place ou dans un garage) avant le chargement.");
+      d.setFont("helvetica", "normal");
+    } else para("Conforme.");
+    y += 6;
+    if (!refus) {
+      d.setFont("helvetica", "bold"); d.text("Étapes du chargement :", M, y); y += 7; d.setFont("helvetica", "normal");
+      STEPS.filter((s) => !s.note).forEach((s) => { const n = (S.photos[s.k] || []).length; d.text((n ? "[x]" : "[  ]") + "  " + s.t + (n > 1 ? " (" + n + " photos)" : ""), M, y); y += 8; });
+      y += 6; d.setFont("helvetica", "bold"); d.text("Réserves ou autres :", M, y); y += 7; d.setFont("helvetica", "normal");
+      para(S.note.trim() || "Aucune");
+    }
+    inSteps().forEach((s) => (S.photos[s.k] || []).filter((p) => !p.busy).forEach((p) => {
       d.addPage(); d.setFont("helvetica", "bold"); d.setFontSize(14); d.text(s.t, M, 18);
       d.setFont("helvetica", "normal"); d.setFontSize(10); d.text(S.ref + "  -  " + fmt(p.at), M, 25);
       const bw = PW - 2 * M, bh = PH - 40 - M, r = Math.min(bw / p.w, bh / p.h);
       d.addImage(p.url, "JPEG", M + (bw - p.w * r) / 2, 32, p.w * r, p.h * r);
     }));
-    const file = new File([d.output("blob")], "chargement-" + safeName() + ".pdf", { type: "application/pdf" });
+    const file = new File([d.output("blob")], pdfName(), { type: "application/pdf" });
     if (v === S.version) { S.pdf = file; S.pdfFor = v; }
     return file;
   }
 
   // Étapes obligatoires sans photo : l’envoi est bloqué tant qu’il en reste
-  function missingReq() { return STEPS.filter((s) => s.req && !(S.photos[s.k] || []).some((p) => !p.busy)); }
+  function missingReq() {
+    if (!S.veh) return [{ short: "contrôle du véhicule" }];
+    const m = [];
+    if (S.veh === "pb") {
+      if (!has("pb")) m.push({ short: "photo du problème" });
+      if (!S.pbNote.trim()) m.push({ short: "description du problème" });
+      if (!S.decision) { m.push({ short: "refus ou réparation" }); return m; }
+      if (S.decision === "refus") return m;
+      if (!has("rep")) m.push({ short: "photo après réparation" });
+    }
+    return m.concat(STEPS.filter((s) => s.req && !has(s.k)));
+  }
   async function send() {
-    if (missingReq().length) { toast("Photos obligatoires manquantes."); return; }
+    if (missingReq().length) { toast("Il manque : " + missingReq().map((s) => s.short).join(", ") + "."); return; }
     let file;
     try { file = await buildPdf(); } catch (e) { toast("Impossible de préparer le PDF."); return; }
     if (!file) return;
@@ -2618,7 +2711,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
     return new File([u], name, { type: "image/jpeg" });
   }
-  function rollList() { const out = []; STEPS.forEach((s) => (S.photos[s.k] || []).forEach((p) => { if (!p.busy && !p.roll) out.push({ s, p }); })); return out; }
+  function rollList() { const out = []; ALL.forEach((s) => (S.photos[s.k] || []).forEach((p) => { if (!p.busy && !p.roll) out.push({ s, p }); })); return out; }
   async function saveToRoll() {
     const list = rollList(); if (!list.length) return;
     const files = list.map(({ s, p }, i) => dataUrlToFile(p.url, safeName() + "_" + s.k + "_" + (i + 1) + ".jpg"));
@@ -2637,7 +2730,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     done();
   }
   function rollBtn() {
-    const n = STEPS.reduce((t, s) => t + (S.photos[s.k] || []).filter((p) => !p.busy).length, 0);
+    const n = ALL.reduce((t, s) => t + (S.photos[s.k] || []).filter((p) => !p.busy).length, 0);
     if (!n) return null;
     const left = rollList().length;
     const txt = !left ? "Toutes les photos sont dans la pellicule"
@@ -2647,7 +2740,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return h("button", { type: "button", class: "btn-ghost pc-roll", disabled: !left, onclick: saveToRoll, html: (left ? ICON.save : ICON.check.replace("<svg", '<svg class="ic"')) + "<span>" + txt + "</span>" });
   }
 
-  function reset() { S.sent = false; S.ref = ""; S.client = ""; S.order = ""; S.editing = false; S.note = ""; S.photos = {}; S.pdf = null; S.version++; S.help = false; render(); }
+  function reset() { S.veh = ""; S.pbNote = ""; S.decision = ""; S.repairOut = false; S.sent = false; S.ref = ""; S.client = ""; S.order = ""; S.editing = false; S.note = ""; S.photos = {}; S.pdf = null; S.version++; S.help = false; render(); }
   // Sortir du chargement en cours et revenir au choix « Nouveau scan », onglet Photos de chargement sélectionné
   // Fenêtre « Nouvelles photos de chargement ? » : nouvelles photos, menu principal ou annuler
   function askNew() {
@@ -2716,16 +2809,80 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         h("button", { type: "button", class: "btn-primary", text: "Enregistrer", onclick: save }),
         h("button", { type: "button", class: "btn-ghost", text: "Annuler", onclick: () => { S.editing = false; render(); } })));
   }
+  // ---- Carte « Contrôle du véhicule » ----
+  function camBtn(k, label) { return h("button", { type: "button", class: "btn-yellow pc-cam", "aria-label": "Photo : " + label, html: ICON.cam, onclick: () => pick(k) }); }
+  function thumbs(k) {
+    const list = S.photos[k] || [];
+    return h("div", { class: "pc-thumbs" }, ...list.map((p) => h("div", { class: "pc-thumb" + (p.busy ? " busy" : "") },
+      h("img", { src: p.url, alt: "" }),
+      p.busy ? null : h("button", { type: "button", "aria-label": "Retirer la photo", html: ICON.x, onclick: () => { if (!confirm("Retirer cette photo ?")) return; S.photos[k] = (S.photos[k] || []).filter((x) => x !== p); kvDel("p:" + p.id).catch(() => {}); changed(); saveSession(true); } }))));
+  }
+  function setVeh(patch) { Object.assign(S, patch); changed(); saveSession(true); }
+  function vehCard() {
+    if (!S.veh) return h("div", { class: "panel pc-veh" },
+      h("h3", { text: "Contrôle du véhicule" }),
+      h("p", { class: "help", style: "margin:0", text: "Avant de charger : bâche, plancher, portes, joints, propreté, odeurs… Le véhicule est-il en bon état ?" }),
+      h("div", { class: "pc-veh-btns" },
+        h("button", { type: "button", class: "pc-veh-ok", html: ICON.check.replace("<svg", '<svg class="ic"') + "<span>Oui, véhicule conforme</span>", onclick: () => setVeh({ veh: "ok" }) }),
+        h("button", { type: "button", class: "btn-danger-solid", text: "Non, problème constaté", onclick: () => setVeh({ veh: "pb" }) })));
+    if (S.veh === "ok") return h("div", { class: "pc-veh-line" },
+      h("span", { class: "pc-veh-tick", html: ICON.check }), h("b", { text: "Véhicule contrôlé : conforme" }),
+      h("button", { type: "button", class: "pc-link", text: "Signaler un problème", onclick: () => setVeh({ veh: "pb" }) }));
+    const ta = h("textarea", { "aria-label": "Description du problème", placeholder: "Ex. bâche trouée côté gauche, plancher abîmé à l’arrière…", oninput: (e) => {
+      S.pbNote = e.target.value; S.version++; S.sent = false; S.help = false; saveSession(); renderBar();
+      clearTimeout(changed.t); changed.t = setTimeout(() => buildPdf().catch(() => {}), 800);
+    } });
+    ta.value = S.pbNote;
+    const parts = [
+      h("h3", { text: "Problème sur le véhicule" }),
+      h("div", { class: "pc-veh-row" }, h("span", { text: "Photos du problème" }), camBtn("pb", "problème véhicule")),
+      thumbs("pb"),
+      h("label", { class: "lbl", text: "Description du problème" }), ta
+    ];
+    const changeLink = h("button", { type: "button", class: "pc-link", text: "Changer de décision", onclick: () => setVeh({ decision: "", repairOut: false }) });
+    if (!S.decision) parts.push(
+      h("p", { class: "pc-veh-q", text: "Le chargement est refusé, sauf si le problème est réparé avant de charger." }),
+      h("div", { class: "pc-veh-btns" },
+        h("button", { type: "button", class: "btn-danger-solid", text: "Refuser le chargement", onclick: () => setVeh({ decision: "refus" }) }),
+        h("button", { type: "button", class: "btn-primary", text: "Réparé sur place ou dans un garage : charger", onclick: () => setVeh({ decision: "repare" }) })));
+    else if (S.decision === "refus") {
+      const chk = h("input", { type: "checkbox", onchange: (e) => { S.repairOut = e.target.checked; S.version++; S.sent = false; S.help = false; saveSession(true); } });
+      chk.checked = S.repairOut;
+      parts.push(h("div", { class: "pc-refus" },
+        h("b", { text: "Chargement refusé" }),
+        h("label", { class: "pc-check" }, chk, h("span", { text: "Le camion part se faire réparer et reviendra" })),
+        h("p", { text: "Envoyez le refus par mail avec les photos (bouton en bas), puis clôturez." })), changeLink);
+    } else parts.push(
+      h("div", { class: "pc-veh-row" }, h("span", { text: "Photo après réparation" }), camBtn("rep", "véhicule après réparation")),
+      thumbs("rep"), changeLink);
+    parts.push(h("button", { type: "button", class: "pc-link pc-veh-undo", text: "Erreur : le véhicule est conforme", onclick: () => {
+      if ((has("pb") || has("rep")) && !confirm("Les photos du problème ne seront pas envoyées. Continuer ?")) return;
+      setVeh({ veh: "ok", decision: "", repairOut: false });
+    } }));
+    return h("div", { class: "panel pc-veh bad" }, ...parts);
+  }
+  function renderBar() {
+    const bar = $("pcBar"); if (!S.ref) { bar.hidden = true; return; }
+    const n = nIn(), missingSteps = missingReq(), missing = missingSteps.length, refus = isRefus();
+    bar.hidden = false;
+    bar.replaceChildren(h("div", { class: "pc-bar-in" },
+      h("button", { type: "button", class: refus ? "btn-danger-solid pc-send" : "btn-primary pc-send", disabled: !n || S.busy > 0 || missing > 0, onclick: send,
+        html: ICON.mail + "<span>" + (S.busy ? "Préparation…" : (refus ? "Envoyer le refus par mail" : "Envoyer par mail") + " (" + n + " photo" + (n > 1 ? "s" : "") + ")") + "</span>" }),
+      h("div", { class: "pc-meta pc-meta-col" },
+        h("span", { text: missing ? "Il manque : " + missingSteps.map((s) => s.short).join(", ") : (refus ? "Prêt à envoyer le refus" : "Toutes les photos obligatoires sont prises") }),
+        h("span", { text: "Destinataire : " + PC_MAIL_TO })),
+      h("button", { type: "button", class: "btn-danger pc-close-btn", text: "Clôturer ce chargement", onclick: askNew })));
+  }
   function render() {
     const box = $("pcBody"), bar = $("pcBar");
     if (!S.ref) { bar.hidden = true; box.replaceChildren(); return; }
-    const n = count();
-    const missingSteps = missingReq(), missing = missingSteps.length;
+    const showLoad = S.veh === "ok" || (S.veh === "pb" && S.decision === "repare");
     box.replaceChildren(...[
       S.editing ? editBox() : h("div", { class: "pc-ref" },
         h("div", { class: "pc-ref-txt" }, h("b", { text: S.client }), h("span", { text: "Commande / delivery : " + S.order })),
         h("button", { type: "button", class: "btn-sm", text: "Modifier", onclick: () => { S.editing = true; render(); } })),
-      h("ol", { class: "pc-steps", style: "margin-top:14px" }, ...STEPS.map((s, i) => {
+      vehCard(),
+      !showLoad ? null : h("ol", { class: "pc-steps", style: "margin-top:14px" }, ...STEPS.map((s, i) => {
         if (s.note) {
           const num = h("span", { class: "pc-num", "aria-hidden": "true", html: S.note.trim() ? ICON.check : String(i + 1) });
           const ta = h("textarea", { "aria-label": s.t, placeholder: "Commentaire (palette abîmée, manquant…)", oninput: (e) => {
@@ -2755,14 +2912,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
         h("a", { class: "btn", target: "_blank", rel: "noopener", href: "mailto:" + PC_MAIL_TO + "?subject=" + encodeURIComponent(subject()) + "&body=" + encodeURIComponent(body(true)), html: ICON.mail + "<span>Ouvrir un nouveau mail</span>" }),
         h("button", { type: "button", class: "pc-link", style: "justify-self:start", text: "Clôturer ce chargement", onclick: askNew })) : null
     ].filter(Boolean));
-    bar.hidden = false;
-    bar.replaceChildren(h("div", { class: "pc-bar-in" },
-      h("button", { type: "button", class: "btn-primary", disabled: !n || S.busy > 0 || missing > 0, onclick: send,
-        html: ICON.mail + "<span>" + (S.busy ? "Préparation…" : "Envoyer par mail (" + n + " photo" + (n > 1 ? "s" : "") + ")") + "</span>" }),
-      h("div", { class: "pc-meta pc-meta-col" },
-        h("span", { text: missing ? "Photo" + (missing > 1 ? "s" : "") + " manquante" + (missing > 1 ? "s" : "") + " : " + missingSteps.map((s) => s.short).join(", ") : "Toutes les photos obligatoires sont prises" }),
-        h("span", { text: "Destinataire : " + PC_MAIL_TO })),
-      h("button", { type: "button", class: "btn-danger pc-close-btn", text: "Clôturer ce chargement", onclick: askNew })));
+    renderBar();
   }
 
   // ---- Onglet dans « Nouveau scan » ----
