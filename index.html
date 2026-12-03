@@ -341,6 +341,12 @@ body.pc-picked #h-setup { display: none !important; }
 /* Pendant la prise de photos, l’encadré « Nouveau chargement » ne s’affiche jamais */
 body.pc-on #setupPanel { display: none !important; }
 </style>
+<style>
+.pc-cont-warn { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); border: 3px solid var(--warn); text-align: left; }
+.pc-cont-warn svg { width: 34px; height: 34px; flex: none; }
+.pc-cont-warn p { margin: 0; font: 600 1rem/1.3 var(--font-body); }
+.pc-cont-warn strong { font-weight: 800; }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -1956,6 +1962,10 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       <span class="pc-conf-lbl">N° de commande / delivery</span>
       <b id="pcConfOrder" class="pc-conf-order"></b>
     </div>
+    <div class="pc-cont-warn" role="note">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="1"/><path d="M6 8v8M10 8v8M14 8v8M18 8v8"/></svg>
+      <p><strong>Container&nbsp;?</strong> N’oubliez pas de bien remplir la feuille de contrôle en 7&nbsp;points&nbsp;!</p>
+    </div>
     <div class="actions">
       <button type="button" class="btn-ghost" id="pcConfNo">Non, corriger</button>
       <button type="button" class="btn-primary" id="pcConfYes">Oui, c’est bon</button>
@@ -2449,35 +2459,28 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   // Corps du mail : texte simple, sans émojis ni caractères spéciaux, lisible dans toutes les messageries
   // (crlf : retours à la ligne Windows pour les liens mailto, mieux compris par Outlook)
   function body(crlf) {
+    // Outlook (surtout sur iPhone) supprime souvent les retours à la ligne du texte partagé.
+    // Le message est donc écrit en phrases complètes : il reste lisible avec ou sans retours à la ligne.
     const now = new Date();
-    const steps = STEPS.filter((s) => !s.note).map((s) => {
-      const k = (S.photos[s.k] || []).filter((p) => !p.busy).length;
-      if (k) return "- " + s.t + " : OK" + (k > 1 ? " (" + k + " photos)" : "");
-      return "- " + s.t + " : " + (s.k === "plomb" ? "aucun plomb photographié" : "pas de photo");
-    });
-    const note = S.note.trim();
-    return [
+    const n = count();
+    const short = { vide: "vide avant chargement", milieu: "milieu de chargement", fin: "fin de chargement", plomb: "plomb posé", portes: "portes fermées avec immatriculation" };
+    const done = [], none = [];
+    STEPS.filter((s) => !s.note).forEach((s) => ((S.photos[s.k] || []).some((p) => !p.busy) ? done : none).push(short[s.k] || s.t.toLowerCase()));
+    const note = S.note.trim().replace(/\s+/g, " ");
+    const lines = [
       "Bonjour,",
       "",
-      "Veuillez trouver ci-joint le rapport photo du chargement.",
+      "Veuillez trouver ci-joint le rapport photo du chargement " + S.client + ", commande / delivery n° " + S.order + ", réalisé le " + now.toLocaleDateString("fr-FR") + " à " + now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) + " (" + n + " photo" + (n > 1 ? "s" : "") + ").",
       "",
-      "CHARGEMENT",
-      "- Client : " + S.client,
-      "- Commande / delivery : " + S.order,
-      "- Date : " + now.toLocaleDateString("fr-FR") + " à " + now.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }),
-      "- Nombre de photos : " + count(),
+      "Photos prises : " + done.join(", ") + "." + (none.length ? " Sans photo : " + none.join(", ") + "." : ""),
       "",
-      "ÉTAPES",
-      ...steps,
+      note ? "RÉSERVES : " + note + (/[.!?]$/.test(note) ? "" : ".") : "Aucune réserve.",
       "",
-      "RÉSERVES",
-      note ? "ATTENTION : " + note : "Aucune réserve.",
+      "Toutes les photos sont dans le PDF joint (chargement-" + safeName() + ".pdf).",
       "",
-      "Toutes les photos sont dans le PDF joint : chargement-" + safeName() + ".pdf",
-      "",
-      "Cordialement,",
-      ""
-    ].join(crlf ? "\r\n" : "\n");
+      "Cordialement."
+    ];
+    return lines.join(crlf ? "\r\n" : "\n");
   }
   // ---- Sauvegarde sur l’appareil (IndexedDB) : les photos survivent à un rechargement ou une fermeture ----
   let dbP = null;
