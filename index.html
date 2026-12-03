@@ -2665,7 +2665,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     const prev = document.activeElement;
     const close = () => { ov.hidden = true; document.removeEventListener("keydown", key, true); };
     const key = (e) => { if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); if (prev && prev.focus) prev.focus(); } };
-    $("pcNewMenu").onclick = () => { close(); exit(); pickTab(false); };
+    $("pcNewMenu").onclick = () => { close(); exit(); pickTab(false); openWelcome(false); };
     $("pcNewNo").onclick = () => { close(); if (prev && prev.focus) prev.focus(); };
     document.addEventListener("keydown", key, true);
     ov.hidden = false; $("pcNewNo").focus();
