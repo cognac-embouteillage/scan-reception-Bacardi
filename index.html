@@ -2871,6 +2871,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   function closeWelcome() { $("wlOv").hidden = true; }
   $("wlClose").onclick = closeWelcome;
+  // « Nouveau camion » / « Nouveau départ » confirmé : retour au menu « Que souhaitez-vous faire ? »
+  $("resetYes").addEventListener("click", () => {
+    const f = $("flashOv"); if (f) f.hidden = true;
+    hidePC(); openWelcome(false);
+  });
   $("menuBtn").onclick = () => openWelcome(true);
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !$("wlOv").hidden && !$("wlClose").hidden) closeWelcome(); });
 
