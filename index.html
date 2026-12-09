@@ -375,6 +375,18 @@ body.pc-on #setupPanel { display: none !important; }
 .pc-veh-undo { color: var(--muted) !important; font-size: .85rem !important; }
 @media (max-width: 420px) { .pc-veh-btns { grid-template-columns: 1fr; } }
 </style>
+<style>
+/* Plusieurs chargements en parallèle */
+.pc-switch { width: 100%; margin-top: 10px; min-height: 46px; }
+.pc-list { display: grid; gap: 8px; margin-bottom: 18px; padding-bottom: 16px; border-bottom: 2px dashed var(--line); }
+.pc-list h2 { margin: 0 0 4px; }
+.pc-list-item { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; align-items: center; text-align: left; padding: 12px 14px; border: 2px solid var(--ok); border-radius: 12px; background: var(--surface); color: var(--ink); cursor: pointer; }
+.pc-list-item b { font: 700 1.2rem var(--font-display); text-transform: uppercase; letter-spacing: .02em; }
+.pc-list-item span, .pc-list-item small { grid-column: 1; }
+.pc-list-item small { color: var(--muted); }
+.pc-list-item .pc-list-go { grid-column: 2; grid-row: 1 / span 3; background: var(--ok); color: #fff; font-weight: 700; padding: 8px 12px; border-radius: 8px; }
+.pc-list-item:hover, .pc-list-item:focus-visible { background: var(--ok-bg); }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -2467,7 +2479,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     save: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>',
     mail: '<svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18v12H3z"/><path d="m3 7 9 6 9-6"/></svg>'
   };
-  const S = { ref: "", client: "", order: "", editing: false, note: "", veh: "", pbNote: "", decision: "", repairOut: false, photos: {}, busy: 0, pdf: null, pdfFor: -1, version: 0, help: false };
+  const S = { id: "", ref: "", client: "", order: "", editing: false, note: "", veh: "", pbNote: "", decision: "", repairOut: false, photos: {}, busy: 0, pdf: null, pdfFor: -1, version: 0, help: false };
   const $ = (id) => document.getElementById(id);
   function h(tag, attrs, ...kids) {
     const e = document.createElement(tag);
@@ -2568,7 +2580,14 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   const kvGet = (k) => kv("readonly", (s) => s.get(k));
   const kvSet = (k, v) => kv("readwrite", (s) => { s.put(v, k); });
   const kvDel = (k) => kv("readwrite", (s) => { s.delete(k); });
-  const kvClear = () => kv("readwrite", (s) => { s.clear(); });
+  const kvKeys = () => kv("readonly", (s) => s.getAllKeys());
+  // ---- Plusieurs chargements en parallèle : chacun est sauvegardé sous « s:<id> » ----
+  const SUM = new Map();   // id -> résumé { client, order, n, saved, sent }
+  const newId = () => "c" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  function summarize(id, d) {
+    const n = Object.values(d.photos || {}).reduce((t, a) => t + a.length, 0);
+    SUM.set(id, { client: d.client || d.ref || "", order: d.order || "", n, saved: d.saved || 0, sent: !!d.sent });
+  }
   let saveWarned = false;
   function saveErr() { if (!saveWarned) { saveWarned = true; toast("Attention : sauvegarde sur l’appareil impossible (mémoire pleine ?). Envoyez les photos sans fermer l’application."); } }
   function sessionData() {
@@ -2579,12 +2598,33 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   let saveT;
   function saveSession(now) {
     clearTimeout(saveT);
-    const go = () => { if (S.ref) kvSet("session", sessionData()).catch(saveErr); };
+    const go = () => {
+      if (!S.ref || !S.id) return;
+      const id = S.id, d = sessionData(); summarize(id, d);
+      kvSet("s:" + id, d).then(() => { if (S.id === id) return kvSet("cur", id); }).catch(saveErr);
+    };
     if (now) go(); else saveT = setTimeout(go, 400);
   }
-  async function clearSession() { clearTimeout(saveT); try { await kvClear(); } catch (e) {} }
-  async function restore() {
-    let ses; try { ses = await kvGet("session"); } catch (e) { return false; }
+  // Effacer un seul chargement (ses données et ses photos), sans toucher aux autres
+  async function dropSession(id, pids) {
+    clearTimeout(saveT); SUM.delete(id);
+    try {
+      await kv("readwrite", (st) => { st.delete("s:" + id); pids.forEach((pid) => st.delete("p:" + pid)); });
+      if ((await kvGet("cur")) === id) await kvDel("cur");
+    } catch (e) {}
+  }
+  // Au démarrage : liste des chargements sauvegardés (et reprise de l’ancienne sauvegarde unique)
+  async function loadAll() {
+    try {
+      const old = await kvGet("session");
+      if (old && old.ref) { const id = newId(); await kvSet("s:" + id, old); await kvSet("cur", id); }
+      if (old) await kvDel("session");
+      const keys = (await kvKeys()) || [];
+      for (const k of keys) if (typeof k === "string" && k.startsWith("s:")) { const d = await kvGet(k); if (d && d.ref) summarize(k.slice(2), d); }
+    } catch (e) {}
+  }
+  async function restore(id) {
+    let ses; try { ses = await kvGet("s:" + id); } catch (e) { return false; }
     if (!ses || !ses.ref) return false;
     const photos = {};
     for (const k of Object.keys(ses.photos || {})) {
@@ -2595,6 +2635,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     S.note = ses.note || ""; S.photos = photos; S.sent = !!ses.sent; S.version++;
     S.veh = ses.veh || (Object.values(photos).some((a) => a.length) ? "ok" : "");
     S.pbNote = ses.pbNote || ""; S.decision = ses.decision || ""; S.repairOut = !!ses.repairOut;
+    S.id = id;
     return ses.saved || 1;
   }
   try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist(); } catch (e) {}
@@ -2740,7 +2781,7 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     return h("button", { type: "button", class: "btn-ghost pc-roll", disabled: !left, onclick: saveToRoll, html: (left ? ICON.save : ICON.check.replace("<svg", '<svg class="ic"')) + "<span>" + txt + "</span>" });
   }
 
-  function reset() { S.veh = ""; S.pbNote = ""; S.decision = ""; S.repairOut = false; S.sent = false; S.ref = ""; S.client = ""; S.order = ""; S.editing = false; S.note = ""; S.photos = {}; S.pdf = null; S.version++; S.help = false; render(); }
+  function reset() { S.id = ""; S.veh = ""; S.pbNote = ""; S.decision = ""; S.repairOut = false; S.sent = false; S.ref = ""; S.client = ""; S.order = ""; S.editing = false; S.note = ""; S.photos = {}; S.pdf = null; S.version++; S.help = false; render(); }
   // Sortir du chargement en cours et revenir au choix « Nouveau scan », onglet Photos de chargement sélectionné
   // Fenêtre « Nouvelles photos de chargement ? » : nouvelles photos, menu principal ou annuler
   function askNew() {
@@ -2764,7 +2805,8 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     ov.hidden = false; $("pcNewNo").focus();
   }
   function exit() {
-    reset(); clearSession(); document.body.classList.remove("pc-on");
+    const id = S.id, pids = Object.values(S.photos).flat().map((p) => p.id).filter(Boolean);
+    reset(); if (id) dropSession(id, pids); document.body.classList.remove("pc-on");
     $("pcTitle").hidden = true;  $("pcSection").hidden = true;
     $("pcClient").value = ""; $("pcOrderIn").value = ""; window.scrollTo(0, 0);
   }
@@ -2881,6 +2923,11 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       S.editing ? editBox() : h("div", { class: "pc-ref" },
         h("div", { class: "pc-ref-txt" }, h("b", { text: S.client }), h("span", { text: "Commande / delivery : " + S.order })),
         h("button", { type: "button", class: "btn-sm", text: "Modifier", onclick: () => { S.editing = true; render(); } })),
+      S.editing ? null : (() => {
+        const others = [...SUM.keys()].filter((id) => id !== S.id).length;
+        return h("button", { type: "button", class: "btn-ghost pc-switch", onclick: goList,
+          text: others ? "Autres chargements en cours (" + others + ") ou nouveau chargement" : "Commencer un autre chargement en parallèle" });
+      })(),
       vehCard(),
       !showLoad ? null : h("ol", { class: "pc-steps", style: "margin-top:14px" }, ...STEPS.map((s, i) => {
         if (s.note) {
@@ -2925,14 +2972,19 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     $("pcTitle").hidden = !on && !document.body.classList.contains("pc-on");
     $("pcSub").hidden = !on || document.body.classList.contains("pc-on");
   }
-  tile.addEventListener("click", () => { if (S.ref) { showPC(); return; } pickTab(true); $("pcClient").focus(); });
+  tile.addEventListener("click", () => { if (S.ref) { showPC(); return; } pickTab(true); renderList(); $("pcClient").focus(); });
   document.querySelectorAll(".mode").forEach((b) => b.addEventListener("click", () => pickTab(false)));
   async function start() {
     const c = $("pcClient").value, o = $("pcOrderIn").value.trim().toUpperCase();
     if (!c) { $("pcClient").focus(); toast("Choisissez le client."); return; }
     if (!o) { $("pcOrderIn").focus(); toast("Indiquez le n° de commande ou de delivery."); return; }
     if (!(await confirmClient(c, o))) { $("pcClient").focus(); return; }
+    const same = [...SUM.entries()].find(([, v]) => v.client === c && v.order === o);
+    if (same) { toast("Ce chargement est déjà en cours : il est rouvert."); openSession(same[0]); return; }
+    if (S.ref) saveSession(true);
+    reset(); S.id = newId();
     setRef(c, o);
+    $("pcClient").value = ""; $("pcOrderIn").value = "";
     saveSession(true);
     pickTab(false);
     document.body.classList.add("pc-on"); $("pcSub").hidden = true;
@@ -2956,6 +3008,35 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
     pickTab(false);
   }
 
+  // ---- Liste des chargements en cours (au-dessus du formulaire « Nouveau chargement ») ----
+  function renderList() {
+    let box = $("pcList");
+    if (!box) { box = h("div", { id: "pcList", class: "pc-list" }); $("setupPC").prepend(box); }
+    const items = [...SUM.entries()].sort((a, b) => b[1].saved - a[1].saved);
+    box.hidden = !items.length;
+    if (!items.length) { box.replaceChildren(); return; }
+    box.replaceChildren(
+      h("h2", { text: "Chargements en cours (" + items.length + ")" }),
+      ...items.map(([id, v]) => h("button", { type: "button", class: "pc-list-item", onclick: () => openSession(id) },
+        h("b", { text: v.client }),
+        h("span", { text: "Commande / delivery : " + v.order }),
+        h("small", { text: v.n + " photo" + (v.n > 1 ? "s" : "") + (v.saved ? " · dernière modification à " + new Date(v.saved).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" }) : "") + (v.sent ? " · envoyé" : "") }),
+        h("span", { class: "pc-list-go", text: "Reprendre" })))
+    );
+  }
+  function goList() {
+    if (S.busy) { toast("Attendez la fin de l’enregistrement de la photo."); return; }
+    saveSession(true); hidePC();
+    pickTab(true); renderList(); window.scrollTo(0, 0);
+  }
+  async function openSession(id) {
+    if (S.busy) { toast("Attendez la fin de l’enregistrement de la photo."); return; }
+    if (S.ref && S.id !== id) saveSession(true);
+    if (S.id !== id) { reset(); if (!(await restore(id))) { SUM.delete(id); toast("Chargement introuvable."); renderList(); return; } }
+    showPC();
+    kvSet("cur", id).catch(() => {});
+  }
+
   // ---- Fenêtre d’accueil « Que souhaitez-vous faire ? » ----
   const app = () => (window.__scanTest && window.__scanTest.state) ? window.__scanTest.state() : null;
   function scanInfo() {
@@ -2976,9 +3057,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   function choosePC() {
     closeWelcome();
-    if (S.ref) { showPC(); return; }
-    document.body.classList.remove("pc-on");
-    pickTab(true); window.scrollTo(0, 0); $("pcClient").focus();
+    if (SUM.size === 1) { openSession([...SUM.keys()][0]); return; }   // un seul chargement : on le reprend directement
+    hidePC();
+    pickTab(true); renderList(); window.scrollTo(0, 0);
+    if (!SUM.size) $("pcClient").focus();
   }
   // Confirmation du module choisi
   function confirmModule(title, status) {
@@ -3006,7 +3088,9 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   }
   function openWelcome(fromMenu) {
     const si = scanInfo();
-    const pcTxt = S.ref ? "En cours : " + S.client + " · " + S.order + " · " + count() + " photo" + (count() > 1 ? "s" : "") : "";
+    if (S.ref && S.id) summarize(S.id, sessionData());
+    const one = SUM.size === 1 ? [...SUM.values()][0] : null;
+    const pcTxt = !SUM.size ? "" : one ? "En cours : " + one.client + " · " + one.order + " · " + one.n + " photo" + (one.n > 1 ? "s" : "") : "En cours : " + SUM.size + " chargements";
     $("wlCards").replaceChildren(
       wlCard("GG", "Réception GG/CDC", "Grey Goose ou Château de Cognac · 3 codes-barres",
         si.busy && si.mode === "GG" ? si.txt : "", si.busy && si.mode === "HEN" ? "Un départ HENNESSY est en cours : terminez-le d’abord." : "", () => chooseScan("GG")),
@@ -3031,8 +3115,10 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
 
   // Au démarrage : reprise directe des photos si l’appli vient d’être rechargée en plein chargement
   // (iPhone qui recharge la page après l’appareil photo) ; sinon, fenêtre d’accueil.
-  restore().then((saved) => {
-    if (saved && Date.now() - saved < 15 * 60 * 1000) {
+  loadAll().then(async () => {
+    let cur = null; try { cur = await kvGet("cur"); } catch (e) {}
+    const saved = cur && SUM.has(cur) && SUM.get(cur).saved;
+    if (saved && Date.now() - saved < 15 * 60 * 1000 && (await restore(cur))) {
       showPC();
       toast("Chargement " + S.client + " (" + S.order + ") repris : " + count() + " photo" + (count() > 1 ? "s" : "") + " retrouvée" + (count() > 1 ? "s" : "") + ".");
       return;
