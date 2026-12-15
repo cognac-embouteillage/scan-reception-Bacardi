@@ -1602,7 +1602,17 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       l.map((x) => "- Palette n° " + x.n + " — " + (state.mode === "GG" ? "SSCC " + x.p.c3 : "OF " + (x.p.of || state.of) + ", " + x.p.c2) + (x.p.dmg.note ? " : " + x.p.dmg.note : "")).join("\n");
   }
 
-  async function addDmgSheet(wb) {
+  // Photo recompressée (plus petite) pour tenir dans la limite d'EmailJS
+  async function shrinkBlob(blob, max, q) {
+    let src;
+    try { src = await createImageBitmap(blob); } catch (e) { src = await loadImage(blob); }
+    const W0 = src.width || src.naturalWidth, H0 = src.height || src.naturalHeight;
+    const sc = Math.min(1, max / Math.max(W0, H0));
+    const cv = document.createElement("canvas"); cv.width = Math.round(W0 * sc); cv.height = Math.round(H0 * sc);
+    cv.getContext("2d").drawImage(src, 0, 0, cv.width, cv.height);
+    return await new Promise((res) => cv.toBlob(res, "image/jpeg", q));
+  }
+  async function addDmgSheet(wb, opts) {
     const l = dmgList();
     if (!l.length) return;
     const ws = wb.addWorksheet("Palettes abîmées");
@@ -1620,8 +1630,9 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       row.eachCell((c) => { c.alignment = { vertical: "top", wrapText: true }; c.numFmt = "@"; });
       let col = 5;
       for (const ph of p.dmg.photos) {
-        const b = await photoGet(ph.id);
+        let b = await photoGet(ph.id);
         if (!b) continue;
+        if (opts && opts.photoMax) b = (await shrinkBlob(b, opts.photoMax, opts.photoQ || 0.5)) || b;
         const imgId = wb.addImage({ buffer: await b.arrayBuffer(), extension: "jpeg" });
         const w = Math.round(PH * (ph.w / ph.h));
         ws.addImage(imgId, { tl: { col: col, row: row.number - 1 + 0.05 }, ext: { width: w, height: PH }, editAs: "oneCell" });
@@ -1656,7 +1667,7 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       }
     });
     ws.autoFilter = { from: "A1", to: String.fromCharCode(64 + m.head.length) + "1" };
-    if (!(opts && opts.noPhotos)) try { await addDmgSheet(wb); }
+    if (!(opts && opts.noPhotos)) try { await addDmgSheet(wb, opts); }
     catch (e) { console.warn("photos non ajoutées", e); try { const w2 = wb.getWorksheet("Palettes abîmées"); if (w2) wb.removeWorksheet(w2.id); } catch (e2) {} }
     return await wb.xlsx.writeBuffer();
   }
@@ -1847,18 +1858,64 @@ https://github.com/nodeca/pako/blob/main/LICENSE
       excel: "data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64," + b64(buf)
     };
   }
+  // Une photo de palette abîmée dans son propre e-mail, réduite juste assez pour passer la limite EmailJS
+  async function sendDmgPhoto(item, i, n) {
+    const { x, ph, k } = item;
+    const blob = await photoGet(ph.id); if (!blob) return false;
+    const id = state.mode === "GG" ? "SSCC " + x.p.c3 : "OF " + (x.p.of || state.of) + ", " + x.p.c2;
+    const base = {
+      to_email: EMAIL_LIST.join(","),
+      subject: subject() + " - Photo palette abîmée n° " + x.n + " (" + i + "/" + n + ")",
+      message: "Bonjour,\n\nPhoto " + i + "/" + n + " des palettes abîmées.\n\nPalette n° " + x.n + " - " + id + (x.p.dmg.note ? "\nCommentaire : " + x.p.dmg.note : "") +
+        "\n\n(Photo envoyée à part : l'Excel de la réception est dans un autre e-mail.)\n\nEnvoyé depuis l'application de scan des palettes.",
+      filename: "palette-" + x.n + "-photo-" + (k + 1) + ".jpg"
+    };
+    for (const [mx, q] of [[1280, 0.6], [1024, 0.55], [900, 0.5], [760, 0.5], [640, 0.45], [520, 0.4], [420, 0.4]]) {
+      const small = await shrinkBlob(blob, mx, q); if (!small) continue;
+      const params = Object.assign({}, base, { excel: "data:image/jpeg;base64," + b64(await small.arrayBuffer()) });
+      try { await ejsPost(params); return true; }
+      catch (e) { if (e.message !== "too_big") throw e; }
+    }
+    return false;
+  }
   async function sendViaEmailJS(buf, name) {
     try {
       try {
         await ejsPost(ejsParams(buf, name));
       } catch (e) {
         if (e.message !== "too_big" || !dmgList().length) throw e;
-        // trop lourd à cause des photos : on renvoie l'Excel sans l'onglet photos
+        // Trop lourd à cause des photos (limite EmailJS : 50 Ko par e-mail).
+        // 1) photos réduites dans l'Excel, si ça tient dans un seul e-mail
+        for (const lv of [{ photoMax: 640, photoQ: 0.55 }, { photoMax: 460, photoQ: 0.45 }]) {
+          setStatus("Photos trop lourdes : réduction en cours…", "");
+          const small = await buildXlsx(lv);
+          try { await ejsPost(ejsParams(small, name)); }
+          catch (e2) { if (e2.message === "too_big") continue; throw e2; }
+          setStatus("E-mail envoyé à " + EMAIL_TO + " avec " + name + " (photos réduites).", "ok");
+          markSent(); state.settings.lastErr = ""; save();
+          flash("ok", "E-mail envoyé", "À " + EMAIL_TO + " avec " + name + ". Les photos des palettes abîmées sont dans l'Excel, en taille réduite.");
+          beep(true);
+          return true;
+        }
+        // 2) sinon : l'Excel part sans les photos, puis chaque photo part dans son propre e-mail
+        const photos = [];
+        dmgList().forEach((x) => x.p.dmg.photos.forEach((ph, k) => photos.push({ x, ph, k })));
         const light = await buildXlsx({ noPhotos: true });
-        await ejsPost(ejsParams(light, name, "\n\n(Les photos des palettes abîmées n'ont pas pu être jointes : fichier trop lourd pour EmailJS.)"));
-        setStatus("E-mail envoyé à " + EMAIL_TO + ", sans les photos (trop lourdes pour EmailJS).", "warn");
-        markSent();
-        flash("warn", "E-mail envoyé sans photos", "Les photos des palettes abîmées étaient trop lourdes pour EmailJS. L'Excel est parti avec l'onglet de réception.");
+        await ejsPost(ejsParams(light, name, "\n\nLes " + photos.length + " photo(s) des palettes abîmées arrivent dans " + photos.length + " e-mail(s) séparé(s), une photo par e-mail (limite de taille d'EmailJS)."));
+        markSent(); state.settings.lastErr = ""; save();
+        let ok = 0;
+        for (let i = 0; i < photos.length; i++) {
+          setStatus("Excel envoyé. Envoi des photos : " + (i + 1) + "/" + photos.length + "…", "");
+          await new Promise((r) => setTimeout(r, 1100));   // EmailJS : 1 envoi par seconde au plus
+          try { if (await sendDmgPhoto(photos[i], i + 1, photos.length)) ok++; } catch (e3) { console.warn("photo non envoyée", e3); }
+        }
+        if (ok === photos.length) {
+          setStatus("E-mail envoyé à " + EMAIL_TO + " avec " + name + ", plus " + ok + " e-mail(s) de photos.", "ok");
+          flash("ok", "E-mails envoyés", "L'Excel, puis les " + ok + " photo(s) des palettes abîmées, une par e-mail.");
+        } else {
+          setStatus("Excel envoyé, mais " + (photos.length - ok) + " photo(s) sur " + photos.length + " n'ont pas pu partir.", "warn");
+          flash("warn", "Photos incomplètes", "L'Excel est parti. " + ok + " photo(s) sur " + photos.length + " envoyée(s). Touchez « Télécharger l'Excel » pour garder toutes les photos.");
+        }
         beep(true);
         return true;
       }
