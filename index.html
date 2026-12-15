@@ -387,6 +387,24 @@ body.pc-on #setupPanel { display: none !important; }
 .pc-list-item .pc-list-go { grid-column: 2; grid-row: 1 / span 3; background: var(--ok); color: #fff; font-weight: 700; padding: 8px 12px; border-radius: 8px; }
 .pc-list-item:hover, .pc-list-item:focus-visible { background: var(--ok-bg); }
 </style>
+<style>
+/* Réception GG/CDC : le nombre de fiches palettes se saisit dans une fenêtre dédiée */
+body.gg-new #setupGG > .lbl, body.gg-new #setupGG > .scan-row, body.gg-new #setupGG > .help { display: none !important; }
+.gg-ask-btn { display: none; width: 100%; min-height: 54px; }
+body.gg-new .gg-ask-btn { display: inline-flex; align-items: center; justify-content: center; }
+.gg-qty-ov { z-index: 95; }
+.gg-qty-help { margin: 0; text-align: center; color: var(--muted); font-size: .95rem; }
+.gg-qty-in { width: 100%; text-align: center; font: 700 2.6rem/1 var(--font-mono); padding: 14px 12px; border: 3px solid var(--ink); border-radius: 12px; background: var(--surface); color: var(--ink); }
+.gg-qty-in:focus { outline: 4px solid var(--yellow); outline-offset: 2px; }
+.gg-qty-err { margin: 0; padding: 8px 12px; border-radius: 8px; background: var(--bad-bg); color: var(--bad); font-weight: 700; text-align: center; }
+</style>
+<style>
+/* Départ HENNESSY : le N° de fiche / OF se saisit dans une fenêtre dédiée */
+body.hen-new #setupHEN > .lbl, body.hen-new #setupHEN > .scan-row, body.hen-new #setupHEN > .help { display: none !important; }
+.hen-ask-btn { display: none; width: 100%; min-height: 54px; }
+body.hen-new .hen-ask-btn { display: inline-flex; align-items: center; justify-content: center; }
+.hen-of-in { font-size: 2rem; text-transform: uppercase; }
+</style>
 </head>
 <body>
 <div class="wrap">
@@ -428,6 +446,7 @@ body.pc-on #setupPanel { display: none !important; }
         <button class="btn-primary" id="startBtnGG" type="button">Commencer le scan</button>
       </div>
       <p class="help">Indiquez le nombre de fiches palettes du bon de livraison. L'application bloquera les palettes en trop et signalera celles qui manquent.</p>
+      <button class="btn-primary gg-ask-btn" id="ggAskBtn" type="button">Indiquer le nombre de fiches palettes à scanner</button>
     </div>
     <div id="setupPC" hidden>
       <h2 style="margin-bottom:12px">Nouveau chargement</h2>
@@ -447,6 +466,7 @@ body.pc-on #setupPanel { display: none !important; }
         <button class="btn-primary" id="startBtnHEN" type="button">Commencer le scan</button>
       </div>
       <p class="help" id="helpHEN">Pas de nombre de palettes à fixer : scannez toutes les palettes du départ. Le N° de fiche / OF apparaît dans la 1<sup>re</sup> colonne de l'Excel.</p>
+      <button class="btn-primary hen-ask-btn" id="henAskBtn" type="button">Indiquer le N° de fiche / OF</button>
       <div class="fix-of" id="fixOfBox" hidden>
         <p class="help" id="fixOfHelp"></p>
         <div class="actions">
@@ -950,6 +970,8 @@ https://github.com/nodeca/pako/blob/main/LICENSE
     $("setupGG").hidden = setupMode !== "GG";
     $("setupHEN").hidden = setupMode !== "HEN";
     $("h-setup").textContent = editingSetup ? (setupMode === "GG" ? "Nombre de fiches palettes" : "Changer de fiche / OF") : "Nouveau scan";
+    document.body.classList.toggle("gg-new", setupOpen && setupMode === "GG" && !editingSetup);
+    document.body.classList.toggle("hen-new", setupOpen && setupMode === "HEN" && !editingSetup);
     const curOfCount = state.of ? ofCount(state.of) : 0;
     const editHEN = editingSetup && setupMode === "HEN" && state.pallets.length > 0;
     $("helpHEN").textContent = editHEN
@@ -3060,11 +3082,62 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
       : "En cours : " + n + " palette" + (n > 1 ? "s" : "") + (st.of ? " · OF " + st.of : "");
     return { mode: st.mode, busy, txt };
   }
+  // ---- Fenêtre « Nombre de fiches palettes à scanner » (Réception GG/CDC) ----
+  function askGG() {
+    const ov = $("ggQtyOv"), inp = $("ggQtyIn"), err = $("ggQtyErr");
+    inp.value = ""; err.hidden = true;
+    const close = () => { ov.hidden = true; document.removeEventListener("keydown", key, true); };
+    const go = () => {
+      const n = parseInt(inp.value, 10);
+      if (!(n > 0 && n < 1000)) { err.textContent = "Entrez un nombre de fiches palettes valide (1 ou plus)."; err.hidden = false; inp.focus(); return; }
+      $("expectedInput").value = String(n);
+      $("startBtnGG").click();
+      const st = app();
+      if (st && st.mode === "GG" && st.expected === n) { close(); return; }
+      err.textContent = (($("status") || {}).textContent || "Le nombre n’a pas pu être enregistré.").trim(); err.hidden = false; inp.focus();
+    };
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); openWelcome(false); }
+      else if (e.key === "Enter" && document.activeElement === inp) { e.preventDefault(); go(); }
+    };
+    $("ggQtyYes").onclick = go;
+    $("ggQtyNo").onclick = () => { close(); openWelcome(false); };
+    document.addEventListener("keydown", key, true);
+    ov.hidden = false; setTimeout(() => inp.focus(), 30);
+  }
+  $("ggAskBtn").onclick = askGG;
+  // ---- Fenêtre « N° de fiche / OF » (Départ HENNESSY) ----
+  function askHEN() {
+    const ov = $("henOfOv"), inp = $("henOfIn"), err = $("henOfErr");
+    inp.value = ""; err.hidden = true;
+    const close = () => { ov.hidden = true; document.removeEventListener("keydown", key, true); };
+    const go = () => {
+      const v = inp.value.trim();
+      if (!v) { err.textContent = "Entrez le N° de fiche / OF."; err.hidden = false; inp.focus(); return; }
+      $("ofInput").value = v;
+      $("startBtnHEN").click();
+      const st = app();
+      if (st && st.mode === "HEN" && st.of === v) { close(); return; }
+      err.textContent = (($("status") || {}).textContent || "Le N° de fiche / OF n’a pas pu être enregistré.").trim(); err.hidden = false; inp.focus();
+    };
+    const key = (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); openWelcome(false); }
+      else if (e.key === "Enter" && document.activeElement === inp) { e.preventDefault(); go(); }
+    };
+    $("henOfYes").onclick = go;
+    $("henOfNo").onclick = () => { close(); openWelcome(false); };
+    document.addEventListener("keydown", key, true);
+    ov.hidden = false; setTimeout(() => inp.focus(), 30);
+  }
+  $("henAskBtn").onclick = askHEN;
   function chooseScan(mode) {
     closeWelcome(); hidePC();
     const si = scanInfo();
     if (!(si.busy && si.mode === mode)) { const b = document.querySelector('.mode[data-mode="' + mode + '"]'); if (b) b.click(); }
     window.scrollTo(0, 0);
+    const st = app();
+    if (mode === "GG" && st && !(st.expected > 0)) askGG();   // réception pas encore commencée : on demande le nombre
+    if (mode === "HEN" && st && !st.of) askHEN();              // départ pas encore commencé : on demande le N° de fiche / OF
   }
   function choosePC() {
     closeWelcome();
@@ -3142,5 +3215,31 @@ function(t){t.__bidiEngine__=t.prototype.__bidiEngine__=function(t){var r,n,i,a,
   });
 })();
 </script>
+<div id="ggQtyOv" class="send-ov gg-qty-ov" role="dialog" aria-modal="true" aria-labelledby="h-ggqty" hidden>
+  <div class="send-card">
+    <div class="send-icon" aria-hidden="true">#</div>
+    <h2 id="h-ggqty" class="pc-conf-q">Nombre de fiches palettes à scanner</h2>
+    <p class="gg-qty-help">Indiquez le nombre de fiches palettes du bon de livraison. L’application bloquera les palettes en trop et signalera celles qui manquent.</p>
+    <input id="ggQtyIn" class="gg-qty-in" type="number" inputmode="numeric" min="1" max="999" step="1" placeholder="ex. 26" aria-labelledby="h-ggqty">
+    <p id="ggQtyErr" class="gg-qty-err" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn-ghost" id="ggQtyNo">Annuler</button>
+      <button type="button" class="btn-primary" id="ggQtyYes">Commencer le scan</button>
+    </div>
+  </div>
+</div>
+<div id="henOfOv" class="send-ov gg-qty-ov" role="dialog" aria-modal="true" aria-labelledby="h-henof" hidden>
+  <div class="send-card">
+    <div class="send-icon" aria-hidden="true">#</div>
+    <h2 id="h-henof" class="pc-conf-q">N° de fiche / OF</h2>
+    <p class="gg-qty-help">Indiquez le N° de fiche / OF du départ HENNESSY. Il apparaîtra dans la 1<sup>re</sup> colonne de l’Excel.</p>
+    <input id="henOfIn" class="gg-qty-in hen-of-in" type="text" inputmode="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ex. 4500123456" aria-labelledby="h-henof">
+    <p id="henOfErr" class="gg-qty-err" role="alert" hidden></p>
+    <div class="actions">
+      <button type="button" class="btn-ghost" id="henOfNo">Annuler</button>
+      <button type="button" class="btn-primary" id="henOfYes">Commencer le scan</button>
+    </div>
+  </div>
+</div>
 </body>
 </html>
